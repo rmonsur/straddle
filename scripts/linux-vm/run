@@ -1,0 +1,13 @@
+#!/bin/sh
+# Boots the kernel with /work/straddle-stress and /work/init as its whole
+# system, and ends when the guest powers off.
+set -eu
+root=$(mktemp -d)
+mkdir -p "$root/bin" "$root/proc" "$root/dev"
+cp /guest/usr/bin/busybox "$root/bin/busybox"
+cp /work/straddle-stress "$root/bin/"
+cp /work/init "$root/init"
+chmod +x "$root/init" "$root/bin/"*
+(cd "$root" && find . | cpio -o -H newc --quiet) > /initramfs
+exec timeout "${LIMIT:-100}" qemu-system-x86_64 -cpu max -smp 4 -m 512 -nographic -no-reboot \
+    -kernel /kernel -initrd /initramfs -append "console=ttyS0 quiet panic=-1"

@@ -1,0 +1,35 @@
+#!/usr/bin/env python3
+"""Names the busiest pages of a run: busiest SYSTEM_MAP LOG...
+
+A page of the kernel's image is named by the symbols that lie in it; any
+other is given by its address alone.
+"""
+import bisect
+import re
+import sys
+
+KERNEL_START = 0xFFFFFFFF80000000
+PAGE_SHIFT = 12
+PAGE_SIZE = 1 << PAGE_SHIFT
+MOST_NAMES = 6
+
+symbols = []
+for line in open(sys.argv[1]):
+    address, _, name = line.split()[:3]
+    symbols.append((int(address, 16), name))
+symbols.sort()
+starts = [address for address, _ in symbols]
+end = next(address for address, name in symbols if name == "_end")
+
+for log in sys.argv[2:]:
+    print(log)
+    text = open(log, errors="replace").read()
+    for page, waits in re.findall(r"(0x[0-9a-f]+):(\d+)", text.split("busiest pages:")[-1]):
+        address = int(page, 16) << PAGE_SHIFT
+        virtual = KERNEL_START + address
+        names = []
+        if virtual < end:
+            low = bisect.bisect_left(starts, virtual)
+            high = bisect.bisect_left(starts, virtual + PAGE_SIZE)
+            names = [name for _, name in symbols[max(low - 1, 0):high]][:MOST_NAMES]
+        print(f"{int(waits):7} {address:#10x} {' '.join(names)}")

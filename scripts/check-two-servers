@@ -1,0 +1,40 @@
+#!/bin/bash
+# From your own computer: boots the two-CPU guest on two servers four times,
+# then kills each server's vmm once. Two machines run at a time.
+set -u
+cd "$(dirname "$0")/.."
+trouble='WARNING:|BUG:|detected stall|self-detected|Oops|Call Trace|soft lockup|unstable|general protection'
+failed=0
+boot() {
+    if PATIENCE=110 scripts/two-servers "$1" "$2" 640 320 64 > /dev/null 2>&1 && grep -aq 'WORK PASS' "logs/$1/first.log" \
+        && ! grep -aqE "$trouble" "logs/$1/first.log" && ! grep -aqE ' (WARN|ERROR)' "logs/$1/second.log"; then
+        echo "PASS $1: $(grep -aoE 'nproc [0-9]+|up after [0-9.]+ s|[0-9.]+ times as fast' "logs/$1/first.log" | paste -sd, -)"
+    else
+        echo "FAIL $1"; grep -aE "$trouble|WORK FAIL|ERROR" "logs/$1/"*.log | cut -c1-200 | head -5; return 1
+    fi
+}
+# Kills the vmm of machine PORT on server $1 once the guest runs; the vmm on
+# the other server must end by itself.
+kill_one() {
+    PATIENCE=60 scripts/two-servers "$2" "$3" 640 320 64 > /dev/null 2>&1 &
+    local machine=$! survivor=second.log
+    [ "$1" = dev ] || survivor=first.log
+    until grep -aq 'Run /init' "logs/$2/first.log" 2>/dev/null; do
+        kill -0 "$machine" 2>/dev/null || { echo "FAIL $2: it never ran"; return 1; }
+        sleep 0.5
+    done
+    STRADDLE_SERVER=$1 scripts/dev run "sudo sh -c 'for p in \$(pgrep -x virtax-vmm); do tr \"\\0\" \"\\n\" < /proc/\$p/environ | grep -qE \"^STRADDLE_(PEER|LISTEN)=.*:$3\$\" && kill -9 \$p; done; true'"
+    local at=$SECONDS
+    wait "$machine"
+    if grep -aq 'can no longer share' "logs/$2/$survivor" && [ $((SECONDS - at)) -le 10 ]; then
+        echo "PASS $2: the other server's vmm said why and ended, all within $((SECONDS - at)) s"
+    else
+        echo "FAIL $2 after $((SECONDS - at)) s"; tail -2 "logs/$2/$survivor" | cut -c1-200; return 1
+    fi
+}
+both() { wait "$1" || failed=1; wait "$2" || failed=1; }
+rm -rf logs/check-*
+boot check-a 7210 & one=$!; boot check-b 7211 & both $one $!
+boot check-c 7212 & one=$!; boot check-d 7213 & both $one $!
+kill_one dev2 check-kill-second 7214 & one=$!; kill_one dev check-kill-first 7215 & both $one $!
+exit $failed

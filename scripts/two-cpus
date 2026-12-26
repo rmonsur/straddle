@@ -1,0 +1,27 @@
+#!/bin/bash
+# Boots the two-CPU guest with a vmm for each of its processors, both on this
+# server. `two-cpus NAME PORT MACHINE_MIB LENT_MIB BORROW_MIB [WORDS]`; the
+# words go to the guest's kernel. Leaves its logs in runs/NAME.
+set -u
+name=$1 port=$2 machine=$3 lent=$4 borrow=$5 words=${6:-straddle.work}
+patience=${PATIENCE:-60}
+bin=${STRADDLE_BIN:-$HOME/virtax/target/release}
+out=$HOME/runs/$name
+mkdir -p "$out"
+truncate -s 16M "$out/disk"
+export STRADDLE_LENT_MIB=$lent STRADDLE_BORROW_MIB=$borrow STRADDLE_CMDLINE=$words
+vmm() {
+    timeout -k 5 "$patience" "$bin/examples/straddle-boot" "$bin/virtax-vmm" \
+        "${KERNEL:-$HOME/kernel/bzImage}" "$HOME/initramfs" "$out/disk" "$machine" 2
+}
+STRADDLE_LISTEN=127.0.0.1:$port vmm > "$out/second.log" 2>&1 &
+second=$!
+until grep -aq 'waiting for the machine' "$out/second.log"; do
+    kill -0 "$second" 2>/dev/null || { cat "$out/second.log"; exit 1; }
+    sleep 0.1
+done
+STRADDLE_PEER=127.0.0.1:$port vmm > "$out/first.log" 2>&1
+code=$?
+wait "$second"
+echo "== $name: exit $code"
+[ "$code" = 0 ] && grep -aq 'WORK PASS' "$out/first.log"

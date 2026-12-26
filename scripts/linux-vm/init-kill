@@ -1,0 +1,24 @@
+#!/bin/busybox sh
+# The guest's init: one of two processes dies, and the other must say so.
+bb=/bin/busybox
+$bb mount -t proc proc /proc
+$bb mount -t devtmpfs dev /dev
+$bb ip link set lo up
+for after in 0.6 0.8 1.1 1.5 2; do
+    /bin/straddle-stress first 127.0.0.1:7000 real 1 &
+    first=$!
+    $bb sleep 1
+    /bin/straddle-stress second 127.0.0.1:7000 real 1 &
+    second=$!
+    $bb sleep $after
+    $bb kill -9 $second
+    $bb sleep 3
+    # A process that ended and was not waited for is a zombie, not alive.
+    if $bb grep -q '^State:.[^Z]' /proc/$first/status 2>/dev/null; then
+        echo "FAIL it hung, after $after"
+        $bb kill -9 $first
+    else
+        wait $first && echo "FAIL it finished, after $after" || echo "PASS $after"
+    fi
+done
+$bb poweroff -f

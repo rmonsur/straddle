@@ -1,0 +1,29 @@
+#!/bin/bash
+# Builds the guest's kernel: virtax's version and configuration, a slower tick,
+# and the patch beside this script. `build-kernel VIRTAX_REPOSITORY WORK`.
+set -euo pipefail
+version=6.18.66
+sha256=ec20b4abccab56c0656ae93aa869d650b3436edb6a88cf557b66fb44911811a9
+here=$(cd "$(dirname "$0")" && pwd)
+configuration=$1/guest/linux/configs/$version/x86-64.config
+mkdir -p "$2"
+cd "$2"
+archive=linux-$version.tar.xz
+if ! echo "$sha256  $archive" | sha256sum --check --quiet 2>/dev/null; then
+    curl -fsSL --retry 3 -o "$archive" "https://cdn.kernel.org/pub/linux/kernel/v6.x/$archive"
+    echo "$sha256  $archive" | sha256sum --check --quiet
+fi
+[ -f "linux-$version/Makefile" ] || tar -xJf "$archive"
+cd "linux-$version"
+for patch in "$here"/*.patch; do
+    [ -f "$patch" ] || continue
+    patch -p1 --forward --dry-run -s < "$patch" > /dev/null && patch -p1 -s < "$patch"
+done
+cp "$configuration" .config
+scripts/config --disable HZ_1000 --enable HZ_100
+make -s olddefconfig
+# Else the kernel names the server it was built on.
+export KBUILD_BUILD_USER=straddle KBUILD_BUILD_HOST=straddle
+make -s -j"$(nproc)" bzImage
+cp arch/x86/boot/bzImage "$2/bzImage"
+echo "built $(cat include/config/kernel.release)"

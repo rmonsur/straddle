@@ -1,0 +1,9 @@
+#!/bin/sh
+# Copies this crate and the virtax fork beside it to the development server.
+set -eu
+cd "$(dirname "$0")/.."
+. ./.cloud
+at=$(gcloud compute instances describe dev --project="$STRADDLE_PROJECT" --zone="$STRADDLE_ZONE" --format='value(networkInterfaces[0].accessConfigs[0].natIP)')
+rsync -az --exclude target --exclude .cloud --exclude .git \
+    -e "ssh -i $STRADDLE_KEY -o IdentitiesOnly=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR" \
+    ../straddle ../virtax-straddle "ubuntu@$at:"

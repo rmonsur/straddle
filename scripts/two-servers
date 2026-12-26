@@ -1,0 +1,35 @@
+#!/bin/bash
+# From your own computer: boots the two-CPU guest on two servers of ours.
+#
+# `two-servers copy` brings what the second needs from the first.
+# `two-servers NAME PORT MACHINE_MIB LENT_MIB BORROW_MIB [WORDS]` shows the
+# machine's console, and leaves both logs in logs/NAME.
+set -u
+cd "$(dirname "$0")/.."
+. ./.cloud
+first() { STRADDLE_SERVER=dev scripts/dev "$@"; }
+second() { STRADDLE_SERVER=dev2 scripts/dev "$@"; }
+if [ "$1" = copy ]; then
+    first run 'mkdir -p ship/virtax/target/release/examples ship/kernel ship/straddle
+        strip -o ship/virtax/target/release/virtax-vmm virtax/target/release/virtax-vmm
+        strip -o ship/virtax/target/release/examples/straddle-boot virtax/target/release/examples/straddle-boot
+        cp kernel/bzImage ship/kernel/ && cp initramfs ship/ && cp -r straddle/scripts ship/straddle/
+        tar -C ship -czf - .' | second run 'tar -xzf - && ls'
+    exit
+fi
+name=$1 port=$2
+shift 2
+address=$(gcloud compute instances describe dev2 --project="$STRADDLE_PROJECT" --zone="$STRADDLE_ZONE" --format='value(networkInterfaces[0].networkIP)'):$port
+mkdir -p "logs/$name"
+words=$(printf ' %q' "$name" "$address" "$@")
+second run "sudo env HOME=\$HOME PATIENCE=${PATIENCE:-60} bash straddle/scripts/side second$words" > "logs/$name/second.log" 2>&1 &
+other=$!
+until grep -aq 'waiting for the machine' "logs/$name/second.log"; do
+    kill -0 "$other" 2>/dev/null || { cat "logs/$name/second.log"; exit 1; }
+    sleep 0.2
+done
+first run "sudo env HOME=\$HOME PATIENCE=${PATIENCE:-60} bash straddle/scripts/side first$words" 2>&1 | tee "logs/$name/first.log"
+code=${PIPESTATUS[0]}
+wait "$other"
+echo "== $name: the first server's part ended with $code, the second's with $?"
+exit "$code"

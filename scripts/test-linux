@@ -1,0 +1,23 @@
+#!/bin/sh
+# Tests memory the kernel enforces, in two emulated x86-64 Linux machines at
+# once: a stress test, and one of two processes dying. Needs Docker, and
+# Rust's x86_64-unknown-linux-musl target.
+set -eu
+cd "$(dirname "$0")/.."
+cargo build --release --target x86_64-unknown-linux-musl
+docker build -q -t straddle-linux-vm scripts/linux-vm > /dev/null
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+boot() {
+    mkdir "$work/$1"
+    cp target/x86_64-unknown-linux-musl/release/straddle-stress "$work/$1/"
+    cp "scripts/linux-vm/$1" "$work/$1/init"
+    docker run --rm -v "$work/$1:/work:ro" straddle-linux-vm > "$work/$1.log" 2>&1
+}
+boot init & stress=$!
+boot init-kill & kill=$!
+wait $stress || true
+wait $kill || true
+tr -d '\r' < "$work/init.log" | grep -E '^(ok|PASS|FAIL|Error)|no longer' || true
+tr -d '\r' < "$work/init-kill.log" | grep -E '^(PASS|FAIL)|no longer' || true
+[ "$(grep -c '^PASS' "$work/init.log")" = 3 ] && [ "$(grep -c '^PASS' "$work/init-kill.log")" = 5 ]

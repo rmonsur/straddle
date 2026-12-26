@@ -1,0 +1,14 @@
+#!/bin/busybox sh
+# The guest's init: two processes share memory the kernel enforces.
+bb=/bin/busybox
+$bb mount -t proc proc /proc
+$bb mount -t devtmpfs dev /dev
+$bb ip link set lo up
+echo "guest kernel $($bb uname -r) on $($bb nproc) processors"
+for round in 1 2 3; do
+    /bin/straddle-stress first 127.0.0.1:7000 real 20 &
+    first=$!
+    $bb sleep 1
+    /bin/straddle-stress second 127.0.0.1:7000 real 20 && wait $first && echo "PASS $round" || echo "FAIL $round"
+done
+$bb poweroff -f

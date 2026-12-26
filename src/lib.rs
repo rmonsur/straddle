@@ -1,0 +1,21 @@
+//! Page coherence between two servers that run one machine.
+//!
+//! `home` and `remote` are the protocol: pure functions from a page's state
+//! and an event to its next state and the actions to take. `engine` runs them
+//! against a `Memory` and a TCP connection.
+
+pub mod aside;
+mod cache;
+pub mod counts;
+pub mod ending;
+pub mod engine;
+pub mod home;
+pub mod protocol;
+#[cfg(target_os = "linux")]
+pub mod real_memory;
+pub mod remote;
+mod slot;
+pub mod soft_memory;
+#[cfg(target_os = "linux")]
+mod userfault;
+pub mod wire;

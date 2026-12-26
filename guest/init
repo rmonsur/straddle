@@ -1,0 +1,24 @@
+#!/bin/busybox sh
+# The first program of the test guest: shows what it has, uses it, and ends.
+/bin/busybox mkdir -p /proc /sys /dev /tmp
+/bin/busybox --install -s /bin
+mount -t proc proc /proc
+mount -t sysfs sys /sys
+mount -t devtmpfs dev /dev
+echo "straddle-guest: up after $(cut -d' ' -f1 /proc/uptime) s"
+echo "straddle-guest: nproc $(nproc)"
+grep -E 'MemTotal|MemAvailable' /proc/meminfo
+fill=$(sed -n 's/.*straddle.fill=\([0-9]*\).*/\1/p' /proc/cmdline)
+passes=$(sed -n 's/.*straddle.passes=\([0-9]*\).*/\1/p' /proc/cmdline)
+if [ -n "$fill" ]; then
+    /bin/straddle-fill "$fill" ${passes:-2} && echo "straddle-guest: PASS" || echo "straddle-guest: FAIL"
+fi
+if grep -q straddle.work /proc/cmdline; then
+    for processor in $(seq 0 $(($(nproc) - 1))); do
+        echo "straddle-guest: a program runs on processor $(taskset -c "$processor" cut -d' ' -f39 /proc/self/stat)"
+    done
+    /bin/straddle-work && echo "straddle-guest: WORK PASS" || echo "straddle-guest: WORK FAIL"
+    grep -E 'CPU|LOC|RES|CAL|TLB' /proc/interrupts
+fi
+echo "straddle-guest: done after $(cut -d' ' -f1 /proc/uptime) s"
+poweroff -f

@@ -1,0 +1,200 @@
+diff --color -urN a/arch/x86/kernel/apic/Makefile b/arch/x86/kernel/apic/Makefile
+--- a/arch/x86/kernel/apic/Makefile
++++ b/arch/x86/kernel/apic/Makefile
+@@ -12,7 +12,7 @@
+ 
+ obj-$(CONFIG_X86_IO_APIC)	+= io_apic.o
+ obj-$(CONFIG_PCI_MSI)		+= msi.o
+-obj-$(CONFIG_SMP)		+= ipi.o
++obj-$(CONFIG_SMP)		+= ipi.o straddle.o
+ 
+ ifeq ($(CONFIG_X86_64),y)
+ # APIC probe will depend on the listing order here
+diff --color -urN a/arch/x86/kernel/apic/io_apic.c b/arch/x86/kernel/apic/io_apic.c
+--- a/arch/x86/kernel/apic/io_apic.c
++++ b/arch/x86/kernel/apic/io_apic.c
+@@ -77,6 +77,8 @@
+ #define	for_each_ioapic_pin(idx, pin)	\
+ 	for_each_ioapic((idx))		\
+ 		for_each_pin((idx), (pin))
++#include "local.h"
++
+ #define for_each_irq_pin(entry, head) \
+ 	list_for_each_entry(entry, &head, list)
+ 
+@@ -272,6 +274,9 @@
+ {
+ 	struct io_apic __iomem *io_apic = io_apic_base(apic);
+ 
++	if (straddle_far())
++		return straddle_io_apic_read(reg);
++
+ 	writel(reg, &io_apic->index);
+ 	return readl(&io_apic->data);
+ }
+@@ -280,6 +285,11 @@
+ 			  unsigned int value)
+ {
+ 	struct io_apic __iomem *io_apic = io_apic_base(apic);
++
++	if (straddle_far()) {
++		straddle_io_apic_write(reg, value);
++		return;
++	}
+ 
+ 	writel(reg, &io_apic->index);
+ 	writel(value, &io_apic->data);
+diff --color -urN a/arch/x86/kernel/apic/local.h b/arch/x86/kernel/apic/local.h
+--- a/arch/x86/kernel/apic/local.h
++++ b/arch/x86/kernel/apic/local.h
+@@ -66,3 +66,16 @@
+ void default_send_IPI_mask_allbutself_logical(const struct cpumask *mask, int vector);
+ void default_send_IPI_mask_logical(const struct cpumask *mask, int vector);
+ #endif
++
++/* A machine whose processors run on two servers: straddle.c */
++#ifdef CONFIG_SMP
++void __init straddle_init(void);
++bool straddle_far(void);
++unsigned int straddle_io_apic_read(unsigned int reg);
++void straddle_io_apic_write(unsigned int reg, unsigned int value);
++#else
++static inline void straddle_init(void) { }
++static inline bool straddle_far(void) { return false; }
++static inline unsigned int straddle_io_apic_read(unsigned int reg) { return 0; }
++static inline void straddle_io_apic_write(unsigned int reg, unsigned int value) { }
++#endif
+diff --color -urN a/arch/x86/kernel/apic/probe_64.c b/arch/x86/kernel/apic/probe_64.c
+--- a/arch/x86/kernel/apic/probe_64.c
++++ b/arch/x86/kernel/apic/probe_64.c
+@@ -26,6 +26,8 @@
+ 			break;
+ 		}
+ 	}
++
++	straddle_init();
+ }
+ 
+ int __init default_acpi_madt_oem_check(char *oem_id, char *oem_table_id)
+diff --color -urN a/arch/x86/kernel/apic/straddle.c b/arch/x86/kernel/apic/straddle.c
+--- a/arch/x86/kernel/apic/straddle.c
++++ b/arch/x86/kernel/apic/straddle.c
+@@ -0,0 +1,118 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/*
++ * A machine whose processors run on two servers (Straddle).
++ *
++ * Each server's KVM emulates the local APICs of its own processors and knows
++ * nothing of the others, and an IPI written to an APIC never leaves KVM. With
++ * "straddle" on the command line, what is meant for another processor goes to
++ * I/O ports instead, which do leave KVM: the VMM carries it to the server
++ * that runs that processor. The first server's IOAPIC is the machine's; the
++ * processors of the other reach it through ports as well.
++ */
++#define pr_fmt(fmt) "straddle: " fmt
++
++#include <linux/cpumask.h>
++#include <linux/init.h>
++#include <linux/io.h>
++#include <linux/smp.h>
++
++#include <asm/apic.h>
++
++#include "local.h"
++
++/* These are also in the VMM: worker/vmm/src/vm/straddle/doors.rs */
++#define STRADDLE_IPI		0x620
++#define STRADDLE_START		0x624
++#define STRADDLE_IOAPIC_INDEX	0x628
++#define STRADDLE_IOAPIC_DATA	0x62c
++
++#define IPI_APICID_SHIFT	8
++
++static bool straddle_wanted __ro_after_init;
++static bool straddle_on __ro_after_init;
++
++static int __init straddle_setup(char *arg)
++{
++	straddle_wanted = true;
++	return 0;
++}
++early_param("straddle", straddle_setup);
++
++static void straddle_send_IPI(int cpu, int vector)
++{
++	if (cpu == raw_smp_processor_id() && vector != NMI_VECTOR) {
++		__apic_send_IPI_self(vector);
++		return;
++	}
++	/* What the other processor is to see must be written by now. */
++	mb();
++	outl((cpu_physical_id(cpu) << IPI_APICID_SHIFT) | vector, STRADDLE_IPI);
++}
++
++static void straddle_send_IPI_mask(const struct cpumask *mask, int vector)
++{
++	int cpu;
++
++	for_each_cpu(cpu, mask)
++		straddle_send_IPI(cpu, vector);
++}
++
++static void straddle_send_IPI_mask_allbutself(const struct cpumask *mask, int vector)
++{
++	int self = raw_smp_processor_id();
++	int cpu;
++
++	for_each_cpu(cpu, mask) {
++		if (cpu != self)
++			straddle_send_IPI(cpu, vector);
++	}
++}
++
++static void straddle_send_IPI_allbutself(int vector)
++{
++	straddle_send_IPI_mask_allbutself(cpu_online_mask, vector);
++}
++
++static void straddle_send_IPI_all(int vector)
++{
++	straddle_send_IPI_mask(cpu_online_mask, vector);
++}
++
++static int straddle_wakeup(u32 apicid, unsigned long start_eip, unsigned int cpu)
++{
++	mb();
++	outl(start_eip, STRADDLE_START);
++	return 0;
++}
++
++bool straddle_far(void)
++{
++	return straddle_on && raw_smp_processor_id() != 0;
++}
++
++/* Both are called with ioapic_lock held. */
++unsigned int straddle_io_apic_read(unsigned int reg)
++{
++	outl(reg, STRADDLE_IOAPIC_INDEX);
++	return inl(STRADDLE_IOAPIC_DATA);
++}
++
++void straddle_io_apic_write(unsigned int reg, unsigned int value)
++{
++	outl(reg, STRADDLE_IOAPIC_INDEX);
++	outl(value, STRADDLE_IOAPIC_DATA);
++}
++
++void __init straddle_init(void)
++{
++	if (!straddle_wanted)
++		return;
++	apic_update_callback(send_IPI, straddle_send_IPI);
++	apic_update_callback(send_IPI_mask, straddle_send_IPI_mask);
++	apic_update_callback(send_IPI_mask_allbutself, straddle_send_IPI_mask_allbutself);
++	apic_update_callback(send_IPI_allbutself, straddle_send_IPI_allbutself);
++	apic_update_callback(send_IPI_all, straddle_send_IPI_all);
++	apic_update_callback(wakeup_secondary_cpu, straddle_wakeup);
++	straddle_on = true;
++	pr_info("this machine's processors are on two servers\n");
++}

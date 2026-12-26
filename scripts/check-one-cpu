@@ -1,0 +1,35 @@
+#!/bin/bash
+# On the server: the one-CPU guest with most of its memory on the other side,
+# a guest whose lender is killed, and the stress test. About two minutes.
+set -u
+cd "$HOME"
+here=$(dirname "$(realpath "$0")")
+failed=0
+export CMDLINE=straddle.passes=1
+PATIENCE=100 "$here/one-cpu" tight 7105 640 512 32 420 > runs-tight.log 2>&1 &
+tight=$!
+PATIENCE=60 "$here/one-cpu" killed 7106 512 256 16 300 > runs-killed.log 2>&1 &
+killed=$!
+sleep 12
+lender=$(ps -C straddle-lend -o pid=,args= | awk '/:7106 / {print $1}')
+kill -9 "$lender"
+at=$SECONDS
+wait "$killed"
+if grep -aq 'can no longer share' runs/killed/guest.log && [ $((SECONDS - at)) -le 10 ]; then
+    echo "PASS killed: the machine ended $((SECONDS - at)) s after its lender"
+else
+    echo "FAIL killed after $((SECONDS - at)) s"; tail -5 runs-killed.log; failed=1
+fi
+wait "$tight" && echo "PASS tight" || { echo "FAIL tight"; failed=1; }
+grep -aE 'own server|MemTotal|fill: |ended after' runs-tight.log
+for round in 1 2 3; do
+    ./straddle-stress first 127.0.0.1:7000 real > stress.log 2>&1 &
+    first=$!
+    sleep 0.5
+    if timeout 30 ./straddle-stress second 127.0.0.1:7000 real | grep ok && wait "$first"; then
+        echo "PASS stress $round"
+    else
+        echo "FAIL stress $round"; cat stress.log; kill -9 "$first" 2>/dev/null; failed=1
+    fi
+done
+exit $failed

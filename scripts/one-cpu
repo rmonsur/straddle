@@ -1,0 +1,52 @@
+#!/bin/bash
+# Boots the one-CPU guest, its memory on two servers or on one.
+#
+# `one-cpu NAME PORT MACHINE_MIB LENT_MIB BORROW_MIB FILL_MIB`; LENT_MIB 0 is
+# the plain machine to compare with. Leaves its logs in runs/NAME.
+set -u
+name=$1 port=$2 machine=$3 lent=$4 borrow=$5 fill=$6
+patience=${PATIENCE:-75}
+bin=${STRADDLE_BIN:-$HOME/virtax/target/release}
+out=$HOME/runs/$name
+mkdir -p "$out"
+truncate -s 16M "$out/disk"
+lender=
+if [ "$lent" != 0 ]; then
+    "$HOME/straddle-lend" "127.0.0.1:$port" "$machine" "$lent" > "$out/lend.log" 2>&1 &
+    lender=$!
+    until grep -q lending "$out/lend.log"; do
+        kill -0 "$lender" 2>/dev/null || { cat "$out/lend.log"; exit 1; }
+        sleep 0.1
+    done
+    export STRADDLE_PEER=127.0.0.1:$port STRADDLE_LENT_MIB=$lent STRADDLE_BORROW_MIB=$borrow
+fi
+export STRADDLE_CMDLINE="straddle.fill=$fill ${CMDLINE:-}"
+# The most memory the machine's own server holds for it, asked of its file.
+watch_held() {
+    most=0
+    while sleep 0.5; do
+        for vmm in $(pgrep -x virtax-vmm); do
+            tr '\0' '\n' < "/proc/$vmm/environ" 2>/dev/null | grep -qx "STRADDLE_RUN=$name" || continue
+            for file in /proc/"$vmm"/fd/*; do
+                case $(readlink "$file") in */memfd:virtax-memory*) ;; *) continue ;; esac
+                held=$(($(stat -Lc %b "$file") / 2048))
+                [ "$held" -le "$most" ] || { most=$held; echo "$most" > "$out/held"; }
+                break
+            done
+        done
+    done
+}
+export STRADDLE_RUN=$name
+rm -f "$out/held"
+watch_held 2>/dev/null &
+watcher=$!
+timeout -k 5 "$patience" "$bin/examples/straddle-boot" "$bin/virtax-vmm" "$HOME/guest/bzImage" \
+    "$HOME/initramfs" "$out/disk" "$machine" > "$out/guest.log" 2>&1
+code=$?
+kill "$watcher"; wait "$watcher" 2>/dev/null
+[ -z "$lender" ] || { kill "$lender" 2>/dev/null; wait "$lender" 2>/dev/null; }
+echo "== $name: boot program exit $code"
+echo "a machine of $machine MiB; its own server held at most $(cat "$out/held") MiB of it"
+grep -aE 'straddle|MemTotal|MemAvail|panic|BUG|ERROR' "$out/guest.log" | cut -c1-260 | tail -30
+[ -z "$lender" ] || tail -2 "$out/lend.log"
+[ "$code" = 0 ] && grep -aq 'straddle-guest: PASS' "$out/guest.log"
