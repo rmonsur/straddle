@@ -41,6 +41,10 @@ The guest has a serial console and an initramfs; it has no disk or network, beca
 - A 640 MiB machine with 512 MiB of it on the second server wrote and read back 420 MiB correctly. The first server never held more than 155 MiB of it, sampled every few seconds.
 - It is slow where the CPUs share: a boot takes about 20 seconds alone, and 26 to 45 with two machines at a time. `scripts/busiest` names the pages that go back and forth most; the tick counter's page leads.
 
+## Not secure on a shared network
+
+The two servers do not yet prove to each other who they are, and the machine's memory travels between them unencrypted. Whoever reaches the port can read and change the machine's memory. Run it only where nobody else can reach the port: a private network with a firewall rule for the two servers, as in the tests above, or a WireGuard tunnel between them.
+
 ## Licence
 
 Straddle is under the Apache License 2.0 (`LICENSE`). The patch to the guest's kernel, `guest/*.patch`, is under GPL-2.0-only, as Linux is.
