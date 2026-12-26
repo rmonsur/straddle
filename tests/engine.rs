@@ -7,25 +7,33 @@ use std::time::{Duration, Instant};
 
 use straddle::engine::{at_home, Engine, Server};
 use straddle::protocol::Want;
+use straddle::secure::{Channel, Key};
 use straddle::soft_memory::SoftMemory;
 use straddle::wire::Layout;
 
 const LAYOUT: Layout = Layout { pages: 200, split: 20 };
+const MACHINE: &str = "a machine";
 const MOST: usize = 8;
 const PASSES: u64 = 3;
 const PATIENCE: Duration = Duration::from_secs(10);
 
-fn engine(server: Server, stream: TcpStream) -> Arc<Engine<SoftMemory>> {
+fn engine(server: Server, channel: Channel) -> Arc<Engine<SoftMemory>> {
     let memory = SoftMemory::new(LAYOUT.pages, |page| at_home(LAYOUT, server, page));
-    Engine::start(memory, LAYOUT, server, stream).expect("the servers agree")
+    Engine::start(memory, LAYOUT, server, channel).expect("the servers agree")
 }
 
 /// Each engine starts by waiting for the other, so one starts on a thread.
 fn pair() -> (Arc<Engine<SoftMemory>>, Arc<Engine<SoftMemory>>) {
     let listener = TcpListener::bind("127.0.0.1:0").expect("a port");
     let address = listener.local_addr().expect("its address");
-    let second = thread::spawn(move || engine(Server::Second, listener.accept().expect("the first").0));
-    let first = engine(Server::First, TcpStream::connect(address).expect("the second"));
+    let key = Key::try_from([1; 32].as_slice()).expect("a key");
+    let its_key = key.clone();
+    let second = thread::spawn(move || {
+        let channel = Channel::accept(&listener, &its_key, MACHINE, |_, why| panic!("{why}")).expect("the first");
+        engine(Server::Second, channel)
+    });
+    let stream = TcpStream::connect(address).expect("the second");
+    let first = engine(Server::First, Channel::connect(stream, &key, MACHINE).expect("the second"));
     (first, second.join().expect("the second starts"))
 }
 

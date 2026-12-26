@@ -2,7 +2,7 @@
 name = "straddle"
 version = "0.1.0"
 edition = "2021"
-rust-version = "1.83"
+rust-version = "1.85"
 license = "Apache-2.0"
 description = "Page coherence between two servers that run one virtax machine"
 publish = false
@@ -14,5 +14,12 @@ unsafe_op_in_unsafe_fn = "deny"
 all = { level = "deny", priority = -1 }
 unwrap_used = "warn"
 
+[dependencies]
+snow = { version = "0.10.3", default-features = false, features = ["default-resolver-crypto", "std"] }
+
 [target.'cfg(target_os = "linux")'.dependencies]
 libc = "0.2"
+
+# Encryption that is not optimised takes most of a test's time.
+[profile.dev.package."*"]
+opt-level = 3

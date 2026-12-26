@@ -2,7 +2,7 @@
 //!
 //! `home` and `remote` are the protocol: pure functions from a page's state
 //! and an event to its next state and the actions to take. `engine` runs them
-//! against a `Memory` and a TCP connection.
+//! against a `Memory` and an encrypted TCP connection.
 
 pub mod aside;
 mod cache;
@@ -14,6 +14,7 @@ pub mod protocol;
 #[cfg(target_os = "linux")]
 pub mod real_memory;
 pub mod remote;
+pub mod secure;
 mod slot;
 pub mod soft_memory;
 #[cfg(target_os = "linux")]

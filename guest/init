@@ -20,5 +20,9 @@ if grep -q straddle.work /proc/cmdline; then
     /bin/straddle-work && echo "straddle-guest: WORK PASS" || echo "straddle-guest: WORK FAIL"
     grep -E 'CPU|LOC|RES|CAL|TLB' /proc/interrupts
 fi
+if grep -q straddle.shell /proc/cmdline; then
+    echo "One machine on two servers: $(nproc) processors, $(awk '/MemTotal/ {print int($2 / 1024)}' /proc/meminfo) MiB. Try straddle-work; exit ends it."
+    PS1='straddle# ' setsid cttyhack sh
+fi
 echo "straddle-guest: done after $(cut -d' ' -f1 /proc/uptime) s"
 poweroff -f

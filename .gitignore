@@ -1,3 +1,4 @@
 target/
 .cloud
 logs
+.cluster

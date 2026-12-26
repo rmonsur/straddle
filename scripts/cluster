@@ -1,0 +1,146 @@
+#!/bin/bash
+# From your own computer: a real virtax cluster on our two servers, whose
+# workers can run one machine together.
+#
+# `cluster pool`   the storage both workers share: a sparse file on the first server
+# `cluster check`  virtax-install's own dry run
+# `cluster up`     installs virtax's release with virtax-install
+# `cluster ours`   puts our worker, vmm and guest in place of the release's
+# `cluster vx ...` runs vx on the first server
+# `cluster down`   stops virtax on both servers
+#
+# The cluster's file and keys are in .cluster, which is not committed.
+set -eu
+cd "$(dirname "$0")/.."
+. ./.cloud
+releases=https://storage.googleapis.com/virtax-releases
+pool_port=7100 pool_size=200G
+subsystem=nqn.2026-12.straddle:pool
+# Every node needs an address of its own; only the first server uses this one.
+worker_at=10.128.0.250
+first() { STRADDLE_SERVER=dev scripts/dev "$@"; }
+second() { STRADDLE_SERVER=dev2 scripts/dev "$@"; }
+address() {
+    gcloud compute instances describe "$1" --project="$STRADDLE_PROJECT" --zone="$STRADDLE_ZONE" \
+        --format="value(networkInterfaces[0].$2)"
+}
+public() { address "$1" 'accessConfigs[0].natIP'; }
+private() { address "$1" networkIP; }
+
+make_file() {
+    mkdir -p .cluster/bin && chmod 700 .cluster
+    [ -s .cluster/nguid ] || uuidgen | tr 'A-Z' 'a-z' > .cluster/nguid
+    [ -x .cluster/bin/virtax-install ] || (cd .cluster/bin && curl -fsSL $releases/install-virtax-install.sh | sh)
+    # virtax-install calls `ssh`: this one knows our key, and leaves your own
+    # settings and known hosts alone.
+    cat > .cluster/bin/ssh <<SSH
+#!/bin/sh
+exec /usr/bin/ssh -F /dev/null -i "$STRADDLE_KEY" -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new \\
+    -o UserKnownHostsFile="$PWD/.cluster/known_hosts" "\$@"
+SSH
+    chmod +x .cluster/bin/ssh
+    one=$(public dev) two=$(public dev2) one_at=$(private dev) two_at=$(private dev2)
+    cat > .cluster/cluster.toml <<TOML
+[cluster]
+name_servers = ["1.1.1.1", "8.8.8.8"]
+
+[cluster.worker]
+outside = "ens4"
+overcommit = 1.0
+
+[cluster.worker.storage.target]
+paths = ["$one_at:$pool_port"]
+subsystem = "$subsystem"
+
+[cluster.worker.storage.pools.pool]
+nguid = "$(cat .cluster/nguid)"
+
+[[control]]
+name = "control"
+ssh = "ubuntu@$one"
+at = "$one_at"
+
+[[worker]]
+name = "one"
+ssh = "ubuntu@$one"
+at = "$worker_at"
+[worker.storage.target]
+host_nqn = "nqn.2026-12.straddle:one"
+host_id = "11111111-1111-4111-8111-111111111111"
+
+[[worker]]
+name = "two"
+ssh = "ubuntu@$two"
+at = "$two_at"
+[worker.storage.target]
+host_nqn = "nqn.2026-12.straddle:two"
+host_id = "22222222-2222-4222-8222-222222222222"
+TOML
+}
+
+installer() { (cd .cluster && PATH="$PWD/bin:$PATH" virtax-install "$@"); }
+
+pool() {
+    make_file
+    first run "sudo bash -s" <<POOL
+set -eu
+ip addr show dev ens4 | grep -q $worker_at/ || ip addr add $worker_at/32 dev ens4
+modprobe nvmet; modprobe nvmet-tcp
+mountpoint -q /sys/kernel/config || mount -t configfs none /sys/kernel/config
+config=/sys/kernel/config/nvmet
+[ ! -e \$config/ports/1 ] || { echo "the pool is up already"; exit 0; }
+[ -e /var/lib/straddle-pool ] || truncate -s $pool_size /var/lib/straddle-pool
+mkdir -p \$config/subsystems/$subsystem/namespaces/1 \$config/ports/1
+echo 1 > \$config/subsystems/$subsystem/attr_allow_any_host
+echo -n /var/lib/straddle-pool > \$config/subsystems/$subsystem/namespaces/1/device_path
+echo $(cat .cluster/nguid) > \$config/subsystems/$subsystem/namespaces/1/device_nguid
+echo 1 > \$config/subsystems/$subsystem/namespaces/1/enable
+echo tcp > \$config/ports/1/addr_trtype; echo ipv4 > \$config/ports/1/addr_adrfam
+echo $(private dev) > \$config/ports/1/addr_traddr; echo $pool_port > \$config/ports/1/addr_trsvcid
+ln -s \$config/subsystems/$subsystem \$config/ports/1/subsystems/$subsystem
+echo "the pool is up"
+POOL
+    # Google's image checks each packet's way back too strictly for virtax.
+    for server in first second; do
+        $server run 'echo "net.ipv4.conf.all.rp_filter = 2" | sudo tee /etc/sysctl.d/61-rp-filter.conf > /dev/null && sudo sysctl -qp /etc/sysctl.d/61-rp-filter.conf'
+    done
+}
+
+ours() {
+    first run 'mkdir -p ours/straddle && strip -o ours/virtax-worker virtax/target/release/virtax-worker &&
+        strip -o ours/virtax-vmm virtax/target/release/virtax-vmm && cp kernel/bzImage initramfs ours/straddle/ &&
+        tar -czf - ours' | second run 'tar -xzf -'
+    local place='set -e
+        kernel=$(systemctl show virtax-worker -p ExecStart --value | grep -oE -- "--kernel [^ ]+" | cut -d" " -f2)
+        [ -f "$kernel" ] || { echo "the worker names no kernel"; exit 1; }
+        install -d "$(dirname "$kernel")/straddle"
+        install -m 644 ours/straddle/* "$(dirname "$kernel")/straddle/"
+        install -m 755 ours/virtax-worker ours/virtax-vmm /usr/local/bin/
+        systemctl restart virtax-storage virtax-worker
+        sleep 3; systemctl is-active virtax-storage virtax-worker'
+    first run "sudo bash -c '$place'" & local one=$!
+    second run "sudo bash -c '$place'" & local two=$!
+    wait $one && wait $two
+}
+
+run_vx() {
+    [ -s .cluster/vx-is-there ] || {
+        first run "mkdir -p bin && cd bin && curl -fsSL $releases/install-vx.sh | sh"
+        echo yes > .cluster/vx-is-there
+    }
+    local words
+    words=$(printf ' %q' "$@")
+    # The key passes through SSH and is on no command line.
+    first run "umask 077; cat > .vx-key" < .cluster/.virtax-state/api-key
+    first run "VIRTAX_API=$(private dev):7400 VIRTAX_API_KEY=\$(cat .vx-key) \$(ls bin/vx ~/.local/bin/vx 2>/dev/null | head -1)$words"
+}
+
+case "${1:-}" in
+pool) pool ;;
+check) make_file && installer up cluster.toml --dry-run ;;
+up) make_file && installer up cluster.toml ;;
+ours) ours ;;
+vx) shift; run_vx "$@" ;;
+down) for server in first second; do $server run "sudo systemctl stop 'virtax-*'"; done ;;
+*) sed -n '4,10s/^# //p' "$0" >&2; exit 2 ;;
+esac

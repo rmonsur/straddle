@@ -9,6 +9,8 @@ bin=${STRADDLE_BIN:-$HOME/virtax/target/release}
 out=$HOME/runs/$name
 mkdir -p "$out"
 truncate -s 16M "$out/disk"
+export STRADDLE_KEY_FILE=$out/key
+(umask 077 && head -c 32 /dev/urandom > "$out/key")
 export STRADDLE_LENT_MIB=$lent STRADDLE_BORROW_MIB=$borrow STRADDLE_CMDLINE=$words
 vmm() {
     timeout -k 5 "$patience" "$bin/examples/straddle-boot" "$bin/virtax-vmm" \

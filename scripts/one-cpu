@@ -10,9 +10,11 @@ bin=${STRADDLE_BIN:-$HOME/virtax/target/release}
 out=$HOME/runs/$name
 mkdir -p "$out"
 truncate -s 16M "$out/disk"
+export STRADDLE_KEY_FILE=$out/key
+(umask 077 && head -c 32 /dev/urandom > "$out/key")
 lender=
 if [ "$lent" != 0 ]; then
-    "$HOME/straddle-lend" "127.0.0.1:$port" "$machine" "$lent" > "$out/lend.log" 2>&1 &
+    "$HOME/straddle-lend" "127.0.0.1:$port" straddle "$machine" "$lent" > "$out/lend.log" 2>&1 &
     lender=$!
     until grep -q lending "$out/lend.log"; do
         kill -0 "$lender" 2>/dev/null || { cat "$out/lend.log"; exit 1; }

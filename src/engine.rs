@@ -1,7 +1,6 @@
-//! Runs the protocol for every page of a machine, over one TCP connection.
+//! Runs the protocol for every page of a machine, over one connection.
 
-use std::io::{self, BufReader, BufWriter, Write};
-use std::net::TcpStream;
+use std::io::{self, Write};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::thread;
@@ -14,6 +13,7 @@ use crate::ending::{Broken, Ending};
 use crate::home::HomePage;
 use crate::protocol::{Access, Action, Event, Message, Want};
 use crate::remote::RemotePage;
+use crate::secure::{Channel, Reader, Writer};
 use crate::slot::{Page, Slot};
 use crate::wire::{self, Frame, Layout, PageBytes};
 
@@ -68,10 +68,8 @@ fn failed(error: io::Error) -> Broken {
 
 impl<M: Memory> Engine<M> {
     /// Agrees on the layout with the other server, then serves its requests.
-    pub fn start(memory: M, layout: Layout, server: Server, stream: TcpStream) -> io::Result<Arc<Self>> {
-        stream.set_nodelay(true)?;
-        let mut from = BufReader::new(stream.try_clone()?);
-        let mut to = BufWriter::new(stream);
+    pub fn start(memory: M, layout: Layout, server: Server, channel: Channel) -> io::Result<Arc<Self>> {
+        let Channel { reader: mut from, writer: mut to } = channel;
         wire::write(&mut to, &Frame::Hello(layout))?;
         to.flush()?;
         if wire::read(&mut from)? != Frame::Hello(layout) {
@@ -236,7 +234,7 @@ impl<M: Memory> Engine<M> {
         self.outgoing.send(frame).map_err(|_| Broken("the connection is closed".into()))
     }
 
-    fn transmit(&self, frames: &Receiver<Frame>, mut to: BufWriter<TcpStream>) -> Result<(), Broken> {
+    fn transmit(&self, frames: &Receiver<Frame>, mut to: Writer) -> Result<(), Broken> {
         while let Ok(first) = frames.recv() {
             let mut bye = false;
             for frame in std::iter::once(first).chain(frames.try_iter()) {
@@ -251,7 +249,7 @@ impl<M: Memory> Engine<M> {
         Ok(())
     }
 
-    fn receive(&self, mut from: BufReader<TcpStream>) -> Result<(), Broken> {
+    fn receive(&self, mut from: Reader) -> Result<(), Broken> {
         loop {
             match wire::read(&mut from).map_err(failed)? {
                 Frame::Hello(_) => return Err(Broken("a second hello".into())),

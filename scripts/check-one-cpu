@@ -22,6 +22,8 @@ else
 fi
 wait "$tight" && echo "PASS tight" || { echo "FAIL tight"; failed=1; }
 grep -aE 'own server|MemTotal|fill: |ended after' runs-tight.log
+export STRADDLE_KEY_FILE=$HOME/runs/stress.key
+(umask 077 && head -c 32 /dev/urandom > "$STRADDLE_KEY_FILE")
 for round in 1 2 3; do
     ./straddle-stress first 127.0.0.1:7000 real > stress.log 2>&1 &
     first=$!

@@ -2,7 +2,8 @@
 # On one of two servers: runs that server's vmm of the two-CPU guest.
 #
 # `side first|second NAME ADDRESS MACHINE_MIB LENT_MIB BORROW_MIB [WORDS]`;
-# ADDRESS is where the second listens, WORDS go to the guest's kernel.
+# ADDRESS is where the second listens, WORDS go to the guest's kernel. The key
+# of both sides is in runs/NAME/key.
 set -u
 side=$1 name=$2 address=$3 machine=$4
 export STRADDLE_LENT_MIB=$5 STRADDLE_BORROW_MIB=$6 STRADDLE_CMDLINE=${7:-straddle.work}
@@ -14,6 +15,7 @@ esac
 bin=${STRADDLE_BIN:-$HOME/virtax/target/release}
 out=$HOME/runs/$name
 mkdir -p "$out"
+export STRADDLE_KEY_FILE=$out/key
 truncate -s 16M "$out/disk"
 timeout -k 5 "${PATIENCE:-60}" "$bin/examples/straddle-boot" "$bin/virtax-vmm" \
     "${KERNEL:-$HOME/kernel/bzImage}" "$HOME/initramfs" "$out/disk" "$machine" 2 2>&1 | tee "$out/$side.log"

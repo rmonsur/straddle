@@ -1,4 +1,4 @@
-//! Frames on the TCP connection between the two servers.
+//! Frames on the connection between the two servers.
 
 use std::io::{self, Read, Write};
 

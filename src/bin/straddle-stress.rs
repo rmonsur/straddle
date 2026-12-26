@@ -3,6 +3,7 @@
 //! `straddle-stress first|second ADDRESS soft|real [SHARE]`: the first listens and
 //! the second connects. `soft` checks access in software, `real` has the kernel
 //! do it (Linux, as root). SHARE divides the work, for slow machines.
+//! STRADDLE_KEY_FILE names the file with the key that both have.
 
 use std::env;
 use std::error::Error;
@@ -15,10 +16,12 @@ use std::time::Instant;
 
 use straddle::ending::Broken;
 use straddle::engine::{at_home, Engine, Memory, Server};
+use straddle::secure::{Channel, Key};
 use straddle::soft_memory::{Fault, SoftMemory, WORDS};
 use straddle::wire::Layout;
 
 const LAYOUT: Layout = Layout { pages: 64, split: 32 };
+const MACHINE: &str = "straddle-stress";
 const THREADS: u64 = 3;
 const ADDS: u64 = 20_000;
 const ROUNDS: u64 = 2_000;
@@ -217,17 +220,17 @@ where
     Ok(())
 }
 
-fn share_soft(server: Server, stream: TcpStream, share: u64) -> Result<(), Box<dyn Error>> {
+fn share_soft(server: Server, channel: Channel, share: u64) -> Result<(), Box<dyn Error>> {
     let memory = SoftMemory::new(LAYOUT.pages, |page| at_home(LAYOUT, server, page));
-    let engine = Engine::start(memory, LAYOUT, server, stream)?;
+    let engine = Engine::start(memory, LAYOUT, server, channel)?;
     writeln!(io::stdout(), "sharing")?;
     stress(&engine, server, share)
 }
 
 #[cfg(target_os = "linux")]
-fn share_real(server: Server, stream: TcpStream, share: u64) -> Result<(), Box<dyn Error>> {
+fn share_real(server: Server, channel: Channel, share: u64) -> Result<(), Box<dyn Error>> {
     let memory = straddle::real_memory::RealMemory::new(LAYOUT, server)?;
-    let engine = Engine::start(memory, LAYOUT, server, stream)?;
+    let engine = Engine::start(memory, LAYOUT, server, channel)?;
     let (faults, watched) = (engine.clone(), engine.clone());
     thread::spawn(move || faults.serve_faults());
     // A thread stopped at a page cannot be told that the page will never
@@ -242,7 +245,7 @@ fn share_real(server: Server, stream: TcpStream, share: u64) -> Result<(), Box<d
 }
 
 #[cfg(not(target_os = "linux"))]
-fn share_real(_: Server, _: TcpStream, _: u64) -> Result<(), Box<dyn Error>> {
+fn share_real(_: Server, _: Channel, _: u64) -> Result<(), Box<dyn Error>> {
     Err("real memory needs Linux".into())
 }
 
@@ -254,18 +257,20 @@ fn main() -> Result<(), Box<dyn Error>> {
         [role, address, kind, share] => (role, address, kind, share.parse::<u64>()?.max(1)),
         _ => return Err("usage: straddle-stress first|second ADDRESS soft|real [SHARE]".into()),
     };
-    let (server, stream) = match role {
+    let key = Key::from_file(env::var("STRADDLE_KEY_FILE").map_err(|_| "STRADDLE_KEY_FILE is not set")?.as_ref())?;
+    let (server, channel) = match role {
         "first" => {
             let listener = TcpListener::bind(address)?;
             writeln!(io::stdout(), "{}", listener.local_addr()?)?;
-            (Server::First, listener.accept()?.0)
+            let refused = |from, why| drop(writeln!(io::stderr(), "refused {from}: {why}"));
+            (Server::First, Channel::accept(&listener, &key, MACHINE, refused)?)
         }
-        "second" => (Server::Second, TcpStream::connect(address)?),
+        "second" => (Server::Second, Channel::connect(TcpStream::connect(address)?, &key, MACHINE)?),
         _ => return Err("the server is first or second".into()),
     };
     match kind {
-        "soft" => share_soft(server, stream, share),
-        "real" => share_real(server, stream, share),
+        "soft" => share_soft(server, channel, share),
+        "real" => share_real(server, channel, share),
         _ => Err("the memory is soft or real".into()),
     }
 }

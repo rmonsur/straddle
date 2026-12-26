@@ -4,6 +4,8 @@ bb=/bin/busybox
 $bb mount -t proc proc /proc
 $bb mount -t devtmpfs dev /dev
 $bb ip link set lo up
+export STRADDLE_KEY_FILE=/key
+(umask 077 && $bb head -c 32 /dev/urandom > /key)
 for after in 0.6 0.8 1.1 1.5 2; do
     /bin/straddle-stress first 127.0.0.1:7000 real 1 &
     first=$!

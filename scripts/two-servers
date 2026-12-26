@@ -21,6 +21,12 @@ name=$1 port=$2
 shift 2
 address=$(gcloud compute instances describe dev2 --project="$STRADDLE_PROJECT" --zone="$STRADDLE_ZONE" --format='value(networkInterfaces[0].networkIP)'):$port
 mkdir -p "logs/$name"
+# A key for this machine alone, which passes through SSH and is never on this
+# computer's disk.
+key=$(head -c 32 /dev/urandom | base64)
+for server in first second; do
+    echo "$key" | $server run "sudo sh -c 'umask 077; mkdir -p runs/$name && base64 -d > runs/$name/key'" || exit 1
+done
 words=$(printf ' %q' "$name" "$address" "$@")
 second run "sudo env HOME=\$HOME PATIENCE=${PATIENCE:-60} bash straddle/scripts/side second$words" > "logs/$name/second.log" 2>&1 &
 other=$!

@@ -1,7 +1,8 @@
 //! A program with one thread on each processor, for the guest.
 //!
-//! It counts primes with one thread, then with one on each processor, and says
-//! how much faster that was. Then all threads add to one counter, under a lock
+//! It counts primes with one thread on each processor, and before and after
+//! that with one thread that stays on the first, and says how much faster all
+//! were than the better of those two. Then all threads add to one counter, under a lock
 //! and without one. Every total must be right.
 
 use std::io::{self, Write};
@@ -82,16 +83,24 @@ fn work(processor: usize, totals: &Totals, together: &Barrier) -> Result<(u64, D
     Ok((taken, searched))
 }
 
-fn main() -> Result<(), Problem> {
-    let threads = thread::available_parallelism()?.get();
-    let alone = Totals::default();
+/// Left to itself the thread would move between the servers and be slower than
+/// one processor is.
+fn alone() -> Result<Duration, Problem> {
+    stay_on(0)?;
+    let totals = Totals::default();
     let started = Instant::now();
-    count_primes(&alone);
-    let alone_took = started.elapsed();
-    if alone.primes.load(Ordering::Relaxed) != PRIMES {
+    count_primes(&totals);
+    let took = started.elapsed();
+    if totals.primes.load(Ordering::Relaxed) != PRIMES {
         return Err("one thread counted wrong".into());
     }
-    writeln!(io::stdout(), "straddle-work: one processor counts the primes in {alone_took:.2?}")?;
+    writeln!(io::stdout(), "straddle-work: one processor counts the primes in {took:.2?}")?;
+    Ok(took)
+}
+
+fn main() -> Result<(), Problem> {
+    let threads = thread::available_parallelism()?.get();
+    let before = alone()?;
     let totals = Arc::new(Totals::default());
     let together = Arc::new(Barrier::new(threads));
     let started = Instant::now();
@@ -107,7 +116,8 @@ fn main() -> Result<(), Problem> {
         writeln!(io::stdout(), "straddle-work: processor {processor} searched {taken} numbers")?;
         longest = longest.max(searched);
     }
-    let faster = alone_took.as_secs_f64() / longest.as_secs_f64();
+    let all_took = started.elapsed();
+    let faster = before.min(alone()?).as_secs_f64() / longest.as_secs_f64();
     writeln!(
         io::stdout(),
         "straddle-work: {threads} processors count them in {longest:.2?}, {faster:.2} times as fast"
@@ -117,8 +127,7 @@ fn main() -> Result<(), Problem> {
     let locked = *totals.locked.lock().map_err(|_| "a thread died with the lock")?;
     writeln!(
         io::stdout(),
-        "straddle-work: {threads} threads, {primes} primes, {adds} adds, {locked} locked adds, {:.1?}",
-        started.elapsed()
+        "straddle-work: {threads} threads, {primes} primes, {adds} adds, {locked} locked adds, {all_took:.1?}"
     )?;
     let threads = threads as u64;
     if (primes, adds, locked) != (PRIMES, threads * ADDS, threads * LOCKED_ADDS) {
