@@ -1,0 +1,6 @@
+# Copy to .cloud, which is not committed.
+# The Google Cloud project and zone of the servers `dev` and `dev2`.
+STRADDLE_PROJECT=my-project
+STRADDLE_ZONE=us-central1-a
+# The private SSH key that lets you in as `ubuntu`.
+STRADDLE_KEY=$HOME/.ssh/straddle_ed25519
