@@ -16,13 +16,14 @@ set -eu
 cd "$(dirname "$0")/.."
 . ./.cloud
 releases=https://storage.googleapis.com/virtax-releases
-# The release our virtax comes from: a later one's cluster may follow rules that
-# our worker does not know, and the worker then does nothing.
-release=0.1.22
+# The release our virtax is merged with: a later one's cluster may follow rules
+# that our worker does not know, and the worker then does nothing.
+release=0.1.23
 pool_port=7100 pool_size=200G
 # `debug` builds quicker than `release`.
 worker_build=${STRADDLE_WORKER_BUILD:-release}
 subsystem=nqn.2026-12.straddle:pool
+host_one=nqn.2026-12.straddle:one host_two=nqn.2026-12.straddle:two
 # Every node needs an address of its own; only the first server uses this one.
 worker_at=10.128.0.250
 first() { STRADDLE_SERVER=dev scripts/dev "$@"; }
@@ -47,6 +48,9 @@ exec /usr/bin/ssh -F /dev/null -i "$STRADDLE_KEY" -o IdentitiesOnly=yes -o Stric
 SSH
     chmod +x .cluster/bin/ssh
     one=$(public dev) two=$(public dev2) one_at=$(private dev) two_at=$(private dev2)
+    # The servers' addresses change hands when they stop; their keys do not.
+    first run true && second run true
+    sed -n "s/^dev /$one /p; s/^dev2 /$two /p" .known_hosts > .cluster/known_hosts
     cat > .cluster/cluster.toml <<TOML
 [release]
 version = "$release"
@@ -75,7 +79,7 @@ name = "one"
 ssh = "ubuntu@$one"
 at = "$worker_at"
 [worker.storage.target]
-host_nqn = "nqn.2026-12.straddle:one"
+host_nqn = "$host_one"
 host_id = "11111111-1111-4111-8111-111111111111"
 
 [[worker]]
@@ -83,25 +87,52 @@ name = "two"
 ssh = "ubuntu@$two"
 at = "$two_at"
 [worker.storage.target]
-host_nqn = "nqn.2026-12.straddle:two"
+host_nqn = "$host_two"
 host_id = "22222222-2222-4222-8222-222222222222"
 TOML
 }
 
 installer() { (cd .cluster && PATH="$PWD/bin:$PATH" virtax-install "$@"); }
 
+# Google's network carries nothing to an address it did not give. So the second
+# server sends what is for the first one's extra address to its own address, and
+# the first hands it on: at the same port for a machine on two servers, and 200
+# below for virtax's, as the control node has those.
+way_to_worker() {
+    local dev_at rule="iptables -t nat"
+    dev_at=$(private dev)
+    # Google's image checks each packet's way back too strictly for virtax.
+    for server in first second; do
+        $server run 'echo "net.ipv4.conf.all.rp_filter = 2" | sudo tee /etc/sysctl.d/61-rp-filter.conf > /dev/null && sudo sysctl -qp /etc/sysctl.d/61-rp-filter.conf'
+    done
+    first run "ip addr show dev ens4 | grep -q $worker_at/ || sudo ip addr add $worker_at/32 dev ens4"
+    while read -r asked sent <&3; do
+        second run "rule='OUTPUT -d $worker_at -p tcp --dport $asked -j DNAT --to-destination $dev_at:${sent/:/-}'
+            sudo $rule -C \$rule 2>/dev/null || sudo $rule -A \$rule"
+        first run "rule='PREROUTING -d $dev_at -p tcp --dport $sent -j DNAT --to-destination $worker_at:${asked/:/-}'
+            sudo $rule -C \$rule 2>/dev/null || sudo $rule -A \$rule"
+    done 3<<PORTS
+7300:7399 7300:7399
+7402 7202
+7403 7203
+PORTS
+}
+
 pool() {
     make_file
+    way_to_worker
     first run "sudo bash -s" <<POOL
 set -eu
-ip addr show dev ens4 | grep -q $worker_at/ || ip addr add $worker_at/32 dev ens4
 modprobe nvmet; modprobe nvmet-tcp
 mountpoint -q /sys/kernel/config || mount -t configfs none /sys/kernel/config
 config=/sys/kernel/config/nvmet
 [ ! -e \$config/ports/1 ] || { echo "the pool is up already"; exit 0; }
 [ -e /var/lib/straddle-pool ] || truncate -s $pool_size /var/lib/straddle-pool
 mkdir -p \$config/subsystems/$subsystem/namespaces/1 \$config/ports/1
-echo 1 > \$config/subsystems/$subsystem/attr_allow_any_host
+for host in $host_one $host_two; do
+    mkdir -p \$config/hosts/\$host
+    ln -s \$config/hosts/\$host \$config/subsystems/$subsystem/allowed_hosts/\$host
+done
 echo -n /var/lib/straddle-pool > \$config/subsystems/$subsystem/namespaces/1/device_path
 echo $(cat .cluster/nguid) > \$config/subsystems/$subsystem/namespaces/1/device_nguid
 echo 1 > \$config/subsystems/$subsystem/namespaces/1/enable
@@ -110,10 +141,6 @@ echo $(private dev) > \$config/ports/1/addr_traddr; echo $pool_port > \$config/p
 ln -s \$config/subsystems/$subsystem \$config/ports/1/subsystems/$subsystem
 echo "the pool is up"
 POOL
-    # Google's image checks each packet's way back too strictly for virtax.
-    for server in first second; do
-        $server run 'echo "net.ipv4.conf.all.rp_filter = 2" | sudo tee /etc/sysctl.d/61-rp-filter.conf > /dev/null && sudo sysctl -qp /etc/sysctl.d/61-rp-filter.conf'
-    done
 }
 
 # There is no uninstaller. This forgets the cluster and every disk in it.
@@ -129,8 +156,8 @@ wipe() {
 }
 
 ours() {
-    first run 'mkdir -p ours/straddle && strip -o ours/virtax-worker virtax/target/'$worker_build'/virtax-worker &&
-        strip -o ours/virtax-vmm virtax/target/release/virtax-vmm && cp kernel/bzImage initramfs ours/straddle/ &&
+    first run 'mkdir -p ours/straddle && strip -o ours/virtax-worker build/'$worker_build'/virtax-worker &&
+        strip -o ours/virtax-vmm build/release/virtax-vmm && cp kernel/bzImage initramfs ours/straddle/ &&
         tar -czf - ours' | second run 'tar -xzf -'
     local place='set -e
         kernel=$(systemctl show virtax-worker -p ExecStart --value | grep -oE -- "--kernel [^ ]+" | cut -d" " -f2)
@@ -149,9 +176,9 @@ ours() {
 }
 
 run_vx() {
-    [ -s .cluster/vx-is-there ] || {
+    [ -s .cluster/vx-$release ] || {
         first run "mkdir -p bin && cd bin && curl -fsSL $releases/install-vx.sh | VIRTAX_VERSION=$release sh"
-        echo yes > .cluster/vx-is-there
+        echo yes > .cluster/vx-$release
     }
     local words
     words=$(printf ' %q' "$@")

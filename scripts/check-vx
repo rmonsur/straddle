@@ -1,7 +1,11 @@
 #!/bin/bash
-# From your own computer, with a cluster from `scripts/cluster`: starts a
-# machine on two workers with vx, uses it, kills its second side, starts it
-# again, stops and removes it; and asks for machines that cannot be.
+# From your own computer, with a cluster from `scripts/cluster`: takes machines
+# on two workers through their lives with vx, four things at a time:
+#   use     runs a program on both CPUs, kills the second side, starts again, stops
+#   cuts    the same machine the other way round: cuts the network for a moment
+#           and for good, and reboots the guest
+#   fill    has one program use more memory than either server's half
+#   refuse  asks for machines that cannot be
 set -u
 cd "$(dirname "$0")/.."
 . ./.cloud
@@ -15,12 +19,12 @@ api=$(address dev networkIP)
 # One connection to each server for the whole check.
 connections=$(mktemp -d)
 on() {
-    local at=$1; shift
-    ssh -n -i "$STRADDLE_KEY" -o IdentitiesOnly=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR \
+    local name=$1 at=$2; shift 2
+    ssh -n -i "$STRADDLE_KEY" -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile=.known_hosts -o HostKeyAlias="$name" -o LogLevel=ERROR \
         -o ControlMaster=auto -o ControlPersist=60 -o ControlPath="$connections/%h" "ubuntu@$at" "$@"
 }
-first() { on "$one" "$@"; }
-second() { on "$two" "$@"; }
+first() { on dev "$one" "$@"; }
+second() { on dev2 "$two" "$@"; }
 key="export VIRTAX_API=$api VIRTAX_API_KEY=\$(cat .vx-key);"
 vx() { first "$key ~/.local/bin/vx$(printf ' %q' "$@")"; }
 failed=0
@@ -36,56 +40,131 @@ stopped() { [ "$(phase "$1")" = stopped ]; }
 types() {
     local machine=$1 words; shift
     words=$(printf ' %q' "$@")
-    first "$key timeout 100 python3 straddle/scripts/type-on-console 60 $machine$words"
+    first "$key timeout 200 python3 straddle/scripts/type-on-console ${patience:-60} $machine$words"
 }
 is_ready() { vx disk list --json | jq -e --arg id "$1" '.disks[] | select(.id == $id and .ready)'; }
-# make NAME CPUS MEMORY LABEL: a machine's id.
+# make NAME CPUS MEMORY LABEL [WORKER]: a machine's id.
 make() {
     local disk
     disk=$(vx disk create 1G --name "$1" --json | jq -r .id)
     wait_for 20 is_ready "$disk"
-    vx machine create "$disk" --kind efi --name "$1" --cpus "$2" --memory "$3" --on one --label "straddle.with=$4" --json | jq -r .id
+    vx machine create "$disk" --kind efi --name "$1" --cpus "$2" --memory "$3" --on "${5:-one}" --label "straddle.with=$4" --json | jq -r .id
 }
 side_is_there() { [ -n "$(side "$1")" ]; }
-side() { second "pgrep -f '^/usr/local/bin/virtax-vmm .*straddle/$1'"; }
-said() { first "sudo journalctl -u virtax-worker --since -3min --no-pager -o cat | grep -F $1 | grep -oE '$2' | tail -1"; }
+side() { for server in first second; do $server "pgrep -f '^/usr/local/bin/virtax-vmm .*straddle/$1'"; done; }
+# A machine may start again on its other server: these two find its servers.
+at_home() { if [ "$(vx machine get "$1" --json | jq -r .on)" = one ]; then first "$2"; else second "$2"; fi; }
+at_other() { if [ "$(vx machine get "$1" --json | jq -r .on)" = one ]; then second "$2"; else first "$2"; fi; }
+said() { at_home "$1" "sudo journalctl -u virtax-worker --since -3min --no-pager -o cat | sed 's/\x1b\[[0-9;]*m//g' | grep -F $1 | grep -oE '$2' | tail -1"; }
+port_of() { said "$1" 'port=[0-9]+' | cut -d= -f2; }
+# cut SECONDS MACHINE: nothing of the machine's connection arrives for so long.
+# The server that is cut off ends the cut itself, whatever happens here.
+cut_network() {
+    local port; port=$(port_of "$2")
+    [ -n "$port" ] || { say "FAIL no port of $2 to cut"; return 1; }
+    at_other "$2" "for chain in 'INPUT --dport' 'OUTPUT --sport'; do set -- \$chain; sudo iptables -I \$1 -p tcp \$2 $port -j DROP; done
+        sleep $1
+        for chain in 'INPUT --dport' 'OUTPUT --sport'; do set -- \$chain; sudo iptables -D \$1 -p tcp \$2 $port -j DROP; done"
+}
+# The memory the second side takes from its server, which the worker there sees
+# as used and reports to the cluster: the half it is home to, less what the
+# first side writes to just then, which is a quarter of the machine at most.
+held_there() {
+    at_other "$1" "for file in \$(sudo find /proc/$(side "$1")/fd -lname '*memfd:virtax-memory*' | head -1); do echo \$((\$(sudo stat -Lc %b \$file) / 2048)); done"
+}
+gone() { stopped "$1" && ! side_is_there "$1"; }
+two_processors() { tr -d '\r' < "$1" | grep -qx 2; }
+starts_again() { vx machine start "$1" > /dev/null 2>&1; wait_for 60 runs "$1" && types "$1" nproc > "logs/vx/$2.log" 2>&1; two_processors "logs/vx/$2.log"; }
 
-machine=$(make check 2 1G two)
-wait_for 60 runs "$machine" && say "PASS $machine runs" || say "FAIL it does not run: $(phase "$machine")"
-types "$machine" nproc straddle-work > logs/vx/first.log 2>&1
-tr -d '\r' < logs/vx/first.log | grep -qx 2 && grep -q '664579 primes, 40000 adds, 4000 locked adds' logs/vx/first.log &&
-    say "PASS nproc 2,$(grep -o '[0-9.]* times as fast' logs/vx/first.log)" || say "FAIL see logs/vx/first.log"
-[ -n "$(side "$machine")" ] && say "PASS its second side is on the other server" || say "FAIL no second side"
+use() {
+    local lends machine killed stopping
+    machine=$(make check 2 1G one,two)
+    wait_for 60 runs "$machine" && say "PASS $machine runs" || say "FAIL it does not run: $(phase "$machine")"
+    types "$machine" nproc straddle-work > logs/vx/first.log 2>&1
+    tr -d '\r' < logs/vx/first.log | grep -qx 2 && grep -q '664579 primes, 40000 adds, 4000 locked adds' logs/vx/first.log &&
+        say "PASS nproc 2,$(grep -o '[0-9.]* times as fast' logs/vx/first.log)" || say "FAIL see logs/vx/first.log"
+    [ -n "$(side "$machine")" ] && say "PASS its second side is on the other server" || say "FAIL no second side"
 
-killed=$SECONDS
-second "sudo pkill -9 -f '^/usr/local/bin/virtax-vmm .*straddle/$machine'"
-# virtax calls a machine whose vmm is gone stopped, and waits to be told.
-wait_for 30 stopped "$machine" &&
-    say "PASS its second side was killed: vx says stopped after $((SECONDS - killed)) s" || say "FAIL after the kill: $(phase "$machine")"
-vx machine start "$machine" > logs/vx/start.log 2>&1
-wait_for 60 runs "$machine" && types "$machine" nproc > logs/vx/again.log 2>&1
-tr -d '\r' < logs/vx/again.log | grep -qx 2 && say "PASS started again, nproc 2" || say "FAIL see logs/vx/again.log"
+    lends=$(held_there "$machine")
+    [ "${lends:-0}" -ge 256 ] && say "PASS the second server really holds $lends MiB of it" || say "FAIL the second server holds ${lends:-0} MiB of it"
 
-vx machine pause "$machine" > logs/vx/pause.log 2>&1
-sleep 3
-said "$machine" 'a machine on two servers cannot [a-z ]*' | grep -q . && runs "$machine" &&
-    say "PASS a pause is refused, and it still runs" || say "FAIL pause: $(phase "$machine")"
-vx machine resume "$machine" > logs/vx/resume.log 2>&1
+    killed=$SECONDS
+    at_other "$machine" "sudo pkill -9 -f '^/usr/local/bin/virtax-vmm .*straddle/$machine'"
+    # virtax calls a machine whose vmm is gone stopped, and waits to be told.
+    wait_for 30 stopped "$machine" &&
+        say "PASS its second side was killed: vx says stopped after $((SECONDS - killed)) s" || say "FAIL after the kill: $(phase "$machine")"
+    starts_again "$machine" again && say "PASS started again, nproc 2" || say "FAIL see logs/vx/again.log"
 
-vx machine stop "$machine" > logs/vx/stop.log 2>&1
-wait_for 30 stopped "$machine" && sleep 2 && ! side_is_there "$machine" &&
-    say "PASS stopped on both servers" || say "FAIL after stop: $(phase "$machine"), second side: $(side "$machine")"
-vx machine remove "$machine" --disks all > logs/vx/remove.log 2>&1 && say "PASS removed" || say "FAIL remove"
+    vx machine pause "$machine" > logs/vx/pause.log 2>&1
+    sleep 3
+    said "$machine" 'a machine on two servers cannot [a-z ]*' | grep -q . && runs "$machine" &&
+        say "PASS a pause is refused, and it still runs" || say "FAIL pause: $(phase "$machine")"
+    vx machine resume "$machine" > logs/vx/resume.log 2>&1
 
-while read -r name cpus memory label why <&3; do
-    bad=$(make "$name" "$cpus" "$memory" "$label")
-    sleep 4
-    vx machine get "$bad" > "logs/vx/$name.log" 2>&1
-    grep -qF "$why" "logs/vx/$name.log" && say "PASS refused: $why" || say "FAIL $name is not refused with: $why"
-    vx machine stop "$bad" > /dev/null 2>&1; wait_for 30 stopped "$bad"; vx machine remove "$bad" --disks all > /dev/null 2>&1
-done 3<<'BAD'
+    stopping=$SECONDS
+    vx machine stop "$machine" > logs/vx/stop.log 2>&1
+    wait_for 30 gone "$machine" && [ $((SECONDS - stopping)) -lt 9 ] &&
+        say "PASS stopped on both servers in $((SECONDS - stopping)) s" || say "FAIL after stop: $(phase "$machine"), second side: $(side "$machine"), $((SECONDS - stopping)) s"
+    vx machine remove "$machine" --disks all > logs/vx/remove.log 2>&1 && say "PASS removed" || say "FAIL remove"
+}
+
+cuts() {
+    local machine since
+    machine=$(make cuts 2 1G one,two two)
+    wait_for 60 runs "$machine"
+    types "$machine" nproc > logs/vx/cuts.log 2>&1
+    if ! two_processors logs/vx/cuts.log; then
+        say "FAIL no machine to cut: $(vx machine get "$machine" --json | jq -r '.waiting // .phase')"
+        vx machine stop "$machine" > /dev/null 2>&1; wait_for 30 stopped "$machine"
+        vx machine remove "$machine" --disks all > /dev/null 2>&1
+        return
+    fi
+    say "PASS a machine placed on worker two has its second side on worker one"
+    cut_network 3 "$machine"
+    [ "$(phase "$machine")" = running ] || say "FAIL the short cut ended it"
+    types "$machine" straddle-work > logs/vx/short-cut.log 2>&1
+    grep -q '664579 primes, 40000 adds, 4000 locked adds' logs/vx/short-cut.log &&
+        say "PASS the network was cut for 3 s, and it went on" || say "FAIL see logs/vx/short-cut.log"
+    types "$machine" "reboot -f" > logs/vx/reboot.log 2>&1
+    wait_for 30 gone "$machine" && say "PASS a reboot of the guest ends both sides" || say "FAIL after a reboot: $(phase "$machine"), second side: $(side "$machine")"
+    starts_again "$machine" after-reboot && say "PASS started after it, nproc 2" || say "FAIL see logs/vx/after-reboot.log"
+    since=$SECONDS
+    cut_network 25 "$machine" &
+    wait_for 40 gone "$machine" && say "PASS the network stayed cut: both sides ended after $((SECONDS - since)) s" ||
+        say "FAIL after the cut: $(phase "$machine"), second side: $(side "$machine")"
+    wait
+    vx machine remove "$machine" --disks all > /dev/null 2>&1
+}
+
+fill() {
+    local machine patience=180
+    machine=$(make fill 2 1G one,two)
+    wait_for 60 runs "$machine"
+    types "$machine" 'straddle-fill 640 1' > logs/vx/fill.log 2>&1
+    grep -q '640 MiB written .* read back right' logs/vx/fill.log &&
+        say "PASS one program fills 640 MiB, more than either server's half" || say "FAIL see logs/vx/fill.log"
+    vx machine stop "$machine" > /dev/null 2>&1; wait_for 30 stopped "$machine"
+    vx machine remove "$machine" --disks all > /dev/null 2>&1
+}
+
+refuse() {
+    while read -r name cpus memory label why <&3; do
+        bad=$(make "$name" "$cpus" "$memory" "$label")
+        sleep 4
+        vx machine get "$bad" > "logs/vx/$name.log" 2>&1
+        grep -qF "$why" "logs/vx/$name.log" && say "PASS refused: $why" || say "FAIL $name is not refused with: $why"
+        vx machine stop "$bad" > /dev/null 2>&1; wait_for 30 stopped "$bad"; vx machine remove "$bad" --disks all > /dev/null 2>&1
+    done 3<<'BAD'
 four-cpus 4 1G two has 2 processors, not 4
 no-worker 2 1G nobody the cluster has no worker nobody
 itself 2 1G one the worker the machine is on already
 BAD
+}
+
+jobs=()
+for part in use cuts fill refuse; do
+    (failed=0; "$part"; exit "$failed") &
+    jobs+=($!)
+done
+for job in "${jobs[@]}"; do wait "$job" || failed=1; done
 exit $failed
