@@ -55,7 +55,7 @@ The rest of the fork is virtax 0.1.23 as released, but for the few lines that ca
 - `tests/failures.rs`: a slow, a failing and a silent server
 - `tests/two_processes.rs`: two processes share memory and look for lost or reordered writes
 
-Run `cargo test`, and `scripts/test-linux` for the kernel-enforced memory (needs Docker).
+Run `cargo test`, and `scripts/test-linux` for the kernel-enforced memory (needs Docker). `scripts/coverage` runs on the first server: the tests run 94.6 % of the library's lines.
 
 ## The one-CPU guest
 
@@ -100,13 +100,13 @@ Both, because `--on` holds for the first start only: the cluster may start the m
 
 `scripts/cluster` makes such a cluster of two servers, from your own computer: `pool`, then `up`, which runs virtax's own installer, then `ours`, which puts our worker, VMM and guest in place of the release's. It pins virtax 0.1.23, the release the fork is merged with: our worker would do nothing in a cluster of a later one whose rules it does not know.
 
-`scripts/check-vx` goes through the life of such machines, three at a time. On 27 December, on the same two servers, everything passed:
+`scripts/check-vx` goes through the life of such machines, three at a time. On 27 December, on the same two servers, everything passed, twice, the second time after both were restarted:
 
-- `nproc` is 2, and the prime count was 1.58 times as fast on both CPUs as on one.
+- `nproc` is 2, and the prime count was 1.58 and 1.26 times as fast on both CPUs as on one.
 - One program filled 640 MiB and read it back right, more than the 512 MiB either server is home to. Writing took 42 seconds and reading 21.
 - When the second server's VMM was killed, `vx` showed the machine as stopped within 4 seconds, and `vx machine start` started it again.
-- A machine placed on worker `two` has its second side on `one`. It went on after its network was cut for 3 seconds. When the network stayed cut, both sides had ended after 18 seconds.
-- `vx machine stop` presses the guest's power button, and both sides had ended after 5 seconds. A reboot of the guest ends both sides too.
+- A machine placed on worker `two` has its second side on `one`. It went on after its network was cut for 3 seconds. When the network stayed cut, both sides had ended within 18 seconds.
+- `vx machine stop` presses the guest's power button, and both sides had ended within 5 seconds. A reboot of the guest ends both sides too.
 - A pause is refused, and the machine keeps running.
 - Four CPUs, a worker that does not exist, and a machine's own worker as the second are refused with the reason.
 
