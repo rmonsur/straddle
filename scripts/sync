@@ -1,9 +1,10 @@
 #!/bin/sh
-# Copies this crate and the virtax fork beside it to the development server.
+# Makes the first server's copies of this repository and of the virtax fork
+# beside it like the ones here, without what is secret or was made.
 set -eu
 cd "$(dirname "$0")/.."
 . ./.cloud
 at=$(gcloud compute instances describe dev --project="$STRADDLE_PROJECT" --zone="$STRADDLE_ZONE" --format='value(networkInterfaces[0].accessConfigs[0].natIP)')
-rsync -az --exclude target --exclude .cloud --exclude .git \
-    -e "ssh -i $STRADDLE_KEY -o IdentitiesOnly=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR" \
+rsync -az --delete --exclude target --exclude .cloud --exclude .git --exclude .cluster --exclude .known_hosts --exclude logs \
+    -e "ssh -i $STRADDLE_KEY -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile=.known_hosts -o HostKeyAlias=dev -o LogLevel=ERROR" \
     ../straddle ../virtax-straddle "ubuntu@$at:"

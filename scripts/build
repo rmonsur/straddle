@@ -1,0 +1,31 @@
+#!/bin/bash
+# On the first server: builds everything from the two repositories, which
+# `scripts/sync` has put into the home directory. `build [setup]`; with
+# `setup` it first installs what the build needs, by virtax's own script.
+#
+# It leaves where the other scripts look:
+#   build/release/virtax-worker, build/release/virtax-vmm   the patched virtax
+#   build/release/examples/straddle-boot                    boots a guest without a cluster
+#   straddle-fill, straddle-lend, straddle-stress, straddle-work
+#   kernel/bzImage, initramfs                               the guest
+set -euo pipefail
+cd "$HOME"
+tools=(straddle-fill straddle-lend straddle-stress straddle-work)
+target=x86_64-unknown-linux-musl
+if [ "${1:-}" = setup ]; then
+    (cd virtax-straddle && ./setup --release)
+fi
+. "$HOME/.cargo/env"
+
+echo "== the programs for the guest and the checks"
+(cd straddle && CARGO_TARGET_DIR=$HOME/build/tools cargo build --release --bins --target "$target")
+for tool in "${tools[@]}"; do cp "build/tools/$target/release/$tool" .; done
+bash straddle/scripts/make-initramfs initramfs straddle-fill straddle-work
+
+echo "== the guest's kernel"
+bash straddle/guest/build-kernel "$HOME/virtax-straddle" "$HOME/kernel"
+
+echo "== virtax's worker and vmm"
+(cd virtax-straddle && CARGO_TARGET_DIR=$HOME/build cargo build --release \
+    -p virtax-worker -p virtax-vmm --bins --example straddle-boot)
+ls -l build/release/virtax-worker build/release/virtax-vmm build/release/examples/straddle-boot kernel/bzImage initramfs

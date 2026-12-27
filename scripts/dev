@@ -7,7 +7,7 @@ cd "$(dirname "$0")/.."
 . ./.cloud
 vm() { action=$1; shift; gcloud compute instances "$action" "${STRADDLE_SERVER:-dev}" --project="$STRADDLE_PROJECT" --zone="$STRADDLE_ZONE" "$@"; }
 address() { vm describe --format='value(networkInterfaces[0].accessConfigs[0].natIP)'; }
-options="-i $STRADDLE_KEY -o IdentitiesOnly=yes -o ConnectTimeout=5 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR"
+options="-i $STRADDLE_KEY -o IdentitiesOnly=yes -o ConnectTimeout=5 -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile=.known_hosts -o HostKeyAlias=${STRADDLE_SERVER:-dev} -o LogLevel=ERROR"
 case "${1:-}" in
 up)
     vm start

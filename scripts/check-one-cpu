@@ -2,8 +2,11 @@
 # On the server: the one-CPU guest with most of its memory on the other side,
 # a guest whose lender is killed, and the stress test. About two minutes.
 set -u
-cd "$HOME"
 here=$(dirname "$(realpath "$0")")
+# `sudo` makes HOME that of root; what is built lies beside this repository.
+HOME=$(realpath "$here/../..")
+export HOME
+cd "$HOME"
 failed=0
 export CMDLINE=straddle.passes=1
 PATIENCE=100 "$here/one-cpu" tight 7105 640 512 32 420 > runs-tight.log 2>&1 &

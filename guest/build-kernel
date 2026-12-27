@@ -5,25 +5,30 @@ set -euo pipefail
 version=6.18.66
 sha256=ec20b4abccab56c0656ae93aa869d650b3436edb6a88cf557b66fb44911811a9
 here=$(cd "$(dirname "$0")" && pwd)
-configuration=$1/guest/linux/configs/$version/x86-64.config
+configuration=$(realpath "$1")/guest/linux/configs/$version/x86-64.config
 mkdir -p "$2"
 cd "$2"
+work=$PWD
 archive=linux-$version.tar.xz
-if ! echo "$sha256  $archive" | sha256sum --check --quiet 2>/dev/null; then
+whole() { echo "$sha256  $archive" | sha256sum --check --status 2> /dev/null; }
+if ! whole; then
     curl -fsSL --retry 3 -o "$archive" "https://cdn.kernel.org/pub/linux/kernel/v6.x/$archive"
-    echo "$sha256  $archive" | sha256sum --check --quiet
+    whole || { echo "$archive is not what kernel.org published" >&2; exit 1; }
 fi
-[ -f "linux-$version/Makefile" ] || tar -xJf "$archive"
+# Patches that changed are never laid over a tree that has the old ones.
+patches=$(cat "$here"/*.patch | sha256sum | cut -d' ' -f1)
+if [ "$(cat "linux-$version/.patched-with" 2> /dev/null)" != "$patches" ]; then
+    rm -rf "linux-$version"
+    tar -xJf "$archive"
+    for patch in "$here"/*.patch; do patch -d "linux-$version" -p1 -s < "$patch"; done
+    echo "$patches" > "linux-$version/.patched-with"
+fi
 cd "linux-$version"
-for patch in "$here"/*.patch; do
-    [ -f "$patch" ] || continue
-    patch -p1 --forward --dry-run -s < "$patch" > /dev/null && patch -p1 -s < "$patch"
-done
 cp "$configuration" .config
 scripts/config --disable HZ_1000 --enable HZ_100
 make -s olddefconfig
 # Else the kernel names the server it was built on.
 export KBUILD_BUILD_USER=straddle KBUILD_BUILD_HOST=straddle
 make -s -j"$(nproc)" bzImage
-cp arch/x86/boot/bzImage "$2/bzImage"
+cp arch/x86/boot/bzImage "$work/bzImage"
 echo "built $(cat include/config/kernel.release)"

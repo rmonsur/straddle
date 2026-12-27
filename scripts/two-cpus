@@ -5,7 +5,7 @@
 set -u
 name=$1 port=$2 machine=$3 lent=$4 borrow=$5 words=${6:-straddle.work}
 patience=${PATIENCE:-60}
-bin=${STRADDLE_BIN:-$HOME/virtax/target/release}
+bin=${STRADDLE_BIN:-$HOME/build/release}
 out=$HOME/runs/$name
 mkdir -p "$out"
 truncate -s 16M "$out/disk"

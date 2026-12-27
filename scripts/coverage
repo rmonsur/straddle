@@ -1,0 +1,25 @@
+#!/bin/bash
+# On the first server: how much of the crate its tests run, file by file.
+# `coverage [LEAST]` fails when they run less than LEAST percent of the lines.
+# Needs cargo-llvm-cov. Two processes also share memory the kernel enforces,
+# which only root may, and one of them is killed.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+. "$HOME/.cargo/env"
+export CARGO_TARGET_DIR=$HOME/cov
+. <(cargo llvm-cov show-env --sh)
+rm -f "$CARGO_TARGET_DIR"/*.profraw
+cargo test --lib --tests
+cargo build --bin straddle-stress
+STRADDLE_KEY_FILE=$(mktemp)
+export STRADDLE_KEY_FILE
+trap 'sudo rm -f "$STRADDLE_KEY_FILE"' EXIT
+head -c 32 /dev/urandom > "$STRADDLE_KEY_FILE"
+sudo chown root "$STRADDLE_KEY_FILE"
+stress() { sudo --preserve-env=LLVM_PROFILE_FILE,STRADDLE_KEY_FILE timeout 60 "$CARGO_TARGET_DIR/debug/straddle-stress" "$1" 127.0.0.1:7020 real 20; }
+stress first & first=$!
+sleep 1
+stress second
+wait "$first"
+sudo chown -R "$USER" "$CARGO_TARGET_DIR"
+cargo llvm-cov report --ignore-filename-regex 'src/bin/' ${1:+--fail-under-lines "$1"}

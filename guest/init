@@ -21,6 +21,12 @@ if grep -q straddle.work /proc/cmdline; then
     grep -E 'CPU|LOC|RES|CAL|TLB' /proc/interrupts
 fi
 if grep -q straddle.shell /proc/cmdline; then
+    # `vx machine stop` presses the power button, and waits for an answer.
+    # Without the last two, acpid ends without a word.
+    mkdir -p /etc/acpi/PWRF /var/log /var/run
+    printf '#!/bin/sh\npoweroff -f\n' > /etc/acpi/PWRF/00000080
+    chmod +x /etc/acpi/PWRF/00000080
+    acpid
     echo "One machine on two servers: $(nproc) processors, $(awk '/MemTotal/ {print int($2 / 1024)}' /proc/meminfo) MiB. Try straddle-work; exit ends it."
     PS1='straddle# ' setsid cttyhack sh
 fi

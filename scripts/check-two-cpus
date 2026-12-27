@@ -2,8 +2,11 @@
 # On the server: boots the two-CPU guest `check-two-cpus [ROUNDS]` times, two
 # at once; checks who runs which processor; kills the second server's vmm.
 set -u
-cd "$HOME"
 here=$(dirname "$(realpath "$0")")
+# `sudo` makes HOME that of root; what is built lies beside this repository.
+HOME=$(realpath "$here/../..")
+export HOME
+cd "$HOME"
 rounds=${1:-3}
 trouble='WARNING:|BUG:|detected stall|self-detected|Oops|Call Trace|soft lockup|unstable|general protection'
 failed=0

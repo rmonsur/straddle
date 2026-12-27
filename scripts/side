@@ -12,7 +12,7 @@ first) export STRADDLE_PEER=$address ;;
 second) export STRADDLE_LISTEN=$address ;;
 *) echo "side: first or second" >&2; exit 2 ;;
 esac
-bin=${STRADDLE_BIN:-$HOME/virtax/target/release}
+bin=${STRADDLE_BIN:-$HOME/build/release}
 out=$HOME/runs/$name
 mkdir -p "$out"
 export STRADDLE_KEY_FILE=$out/key

@@ -10,9 +10,9 @@ cd "$(dirname "$0")/.."
 first() { STRADDLE_SERVER=dev scripts/dev "$@"; }
 second() { STRADDLE_SERVER=dev2 scripts/dev "$@"; }
 if [ "$1" = copy ]; then
-    first run 'mkdir -p ship/virtax/target/release/examples ship/kernel ship/straddle
-        strip -o ship/virtax/target/release/virtax-vmm virtax/target/release/virtax-vmm
-        strip -o ship/virtax/target/release/examples/straddle-boot virtax/target/release/examples/straddle-boot
+    first run 'mkdir -p ship/build/release/examples ship/kernel ship/straddle
+        strip -o ship/build/release/virtax-vmm build/release/virtax-vmm
+        strip -o ship/build/release/examples/straddle-boot build/release/examples/straddle-boot
         cp kernel/bzImage ship/kernel/ && cp initramfs ship/ && cp -r straddle/scripts ship/straddle/
         tar -C ship -czf - .' | second run 'tar -xzf - && ls'
     exit

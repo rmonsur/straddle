@@ -6,7 +6,7 @@
 set -u
 name=$1 port=$2 machine=$3 lent=$4 borrow=$5 fill=$6
 patience=${PATIENCE:-75}
-bin=${STRADDLE_BIN:-$HOME/virtax/target/release}
+bin=${STRADDLE_BIN:-$HOME/build/release}
 out=$HOME/runs/$name
 mkdir -p "$out"
 truncate -s 16M "$out/disk"
@@ -42,7 +42,7 @@ export STRADDLE_RUN=$name
 rm -f "$out/held"
 watch_held 2>/dev/null &
 watcher=$!
-timeout -k 5 "$patience" "$bin/examples/straddle-boot" "$bin/virtax-vmm" "$HOME/guest/bzImage" \
+timeout -k 5 "$patience" "$bin/examples/straddle-boot" "$bin/virtax-vmm" "$HOME/kernel/bzImage" \
     "$HOME/initramfs" "$out/disk" "$machine" > "$out/guest.log" 2>&1
 code=$?
 kill "$watcher"; wait "$watcher" 2>/dev/null
