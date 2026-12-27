@@ -5,16 +5,23 @@
 # `cluster pool`   the storage both workers share: a sparse file on the first server
 # `cluster check`  virtax-install's own dry run
 # `cluster up`     installs virtax's release with virtax-install
-# `cluster ours`   puts our worker, vmm and guest in place of the release's
+# `cluster ours`   puts our worker, vmm and guest in place of the release's, and
+#                  ends the machines that run
 # `cluster vx ...` runs vx on the first server
 # `cluster down`   stops virtax on both servers
+# `cluster wipe`   forgets the cluster, with every machine and disk in it
 #
 # The cluster's file and keys are in .cluster, which is not committed.
 set -eu
 cd "$(dirname "$0")/.."
 . ./.cloud
 releases=https://storage.googleapis.com/virtax-releases
+# The release our virtax comes from: a later one's cluster may follow rules that
+# our worker does not know, and the worker then does nothing.
+release=0.1.22
 pool_port=7100 pool_size=200G
+# `debug` builds quicker than `release`.
+worker_build=${STRADDLE_WORKER_BUILD:-release}
 subsystem=nqn.2026-12.straddle:pool
 # Every node needs an address of its own; only the first server uses this one.
 worker_at=10.128.0.250
@@ -41,6 +48,9 @@ SSH
     chmod +x .cluster/bin/ssh
     one=$(public dev) two=$(public dev2) one_at=$(private dev) two_at=$(private dev2)
     cat > .cluster/cluster.toml <<TOML
+[release]
+version = "$release"
+
 [cluster]
 name_servers = ["1.1.1.1", "8.8.8.8"]
 
@@ -106,8 +116,20 @@ POOL
     done
 }
 
+# There is no uninstaller. This forgets the cluster and every disk in it.
+wipe() {
+    for server in first second; do
+        $server run 'sudo systemctl stop virtax-worker virtax-storage virtax-control virtax-console 2>/dev/null
+            sudo pkill -f "^/usr/local/bin/virtax-vmm "
+            sudo rm -rf /var/lib/virtax /etc/virtax'
+    done
+    first run "sudo sh -c 'n=/sys/kernel/config/nvmet/subsystems/$subsystem/namespaces/1
+        echo 0 > \$n/enable; truncate -s 0 /var/lib/straddle-pool; truncate -s $pool_size /var/lib/straddle-pool; echo 1 > \$n/enable'"
+    rm -rf .cluster/.virtax-state
+}
+
 ours() {
-    first run 'mkdir -p ours/straddle && strip -o ours/virtax-worker virtax/target/release/virtax-worker &&
+    first run 'mkdir -p ours/straddle && strip -o ours/virtax-worker virtax/target/'$worker_build'/virtax-worker &&
         strip -o ours/virtax-vmm virtax/target/release/virtax-vmm && cp kernel/bzImage initramfs ours/straddle/ &&
         tar -czf - ours' | second run 'tar -xzf -'
     local place='set -e
@@ -115,6 +137,9 @@ ours() {
         [ -f "$kernel" ] || { echo "the worker names no kernel"; exit 1; }
         install -d "$(dirname "$kernel")/straddle"
         install -m 644 ours/straddle/* "$(dirname "$kernel")/straddle/"
+        systemctl stop virtax-worker
+        # The worker keeps VMMs ready for later machines: those are still the release.
+        pkill -f "^/usr/local/bin/virtax-vmm " || true
         install -m 755 ours/virtax-worker ours/virtax-vmm /usr/local/bin/
         systemctl restart virtax-storage virtax-worker
         sleep 3; systemctl is-active virtax-storage virtax-worker'
@@ -125,14 +150,14 @@ ours() {
 
 run_vx() {
     [ -s .cluster/vx-is-there ] || {
-        first run "mkdir -p bin && cd bin && curl -fsSL $releases/install-vx.sh | sh"
+        first run "mkdir -p bin && cd bin && curl -fsSL $releases/install-vx.sh | VIRTAX_VERSION=$release sh"
         echo yes > .cluster/vx-is-there
     }
     local words
     words=$(printf ' %q' "$@")
     # The key passes through SSH and is on no command line.
     first run "umask 077; cat > .vx-key" < .cluster/.virtax-state/api-key
-    first run "VIRTAX_API=$(private dev):7400 VIRTAX_API_KEY=\$(cat .vx-key) \$(ls bin/vx ~/.local/bin/vx 2>/dev/null | head -1)$words"
+    first run "VIRTAX_API=$(private dev) VIRTAX_API_KEY=\$(cat .vx-key) \$(ls bin/vx ~/.local/bin/vx 2>/dev/null | head -1)$words"
 }
 
 case "${1:-}" in
@@ -140,7 +165,8 @@ pool) pool ;;
 check) make_file && installer up cluster.toml --dry-run ;;
 up) make_file && installer up cluster.toml ;;
 ours) ours ;;
+wipe) wipe ;;
 vx) shift; run_vx "$@" ;;
 down) for server in first second; do $server run "sudo systemctl stop 'virtax-*'"; done ;;
-*) sed -n '4,10s/^# //p' "$0" >&2; exit 2 ;;
+*) sed -n '4,12s/^# //p' "$0" >&2; exit 2 ;;
 esac

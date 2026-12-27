@@ -1,0 +1,52 @@
+#!/usr/bin/env python3
+"""On the first server: types commands on a machine's console through vx.
+
+    type-on-console SECONDS MACHINE COMMAND...
+
+It waits for the guest's prompt before each command, and prints what the
+console said. It fails when a prompt does not come within SECONDS.
+"""
+import os
+import pty
+import select
+import sys
+import time
+
+PROMPT = b"straddle# "
+VX = os.path.expanduser("~/.local/bin/vx")
+CHUNK = 4096
+NUDGE_SECONDS = 3
+
+
+def until_prompt(terminal, seconds, nudge=False):
+    end, heard, nudged = time.time() + seconds, b"", 0.0
+    while PROMPT not in heard:
+        if time.time() > end:
+            sys.exit("no prompt came\n" + heard.decode(errors="replace"))
+        # The guest printed its first prompt before anybody listened.
+        if nudge and time.time() - nudged > NUDGE_SECONDS:
+            os.write(terminal, b"\r")
+            nudged = time.time()
+        if select.select([terminal], [], [], 1)[0]:
+            try:
+                heard += os.read(terminal, CHUNK)
+            except OSError:
+                sys.exit("the console closed\n" + heard.decode(errors="replace"))
+    return heard.decode(errors="replace")
+
+
+def main():
+    seconds, machine, commands = int(sys.argv[1]), sys.argv[2], sys.argv[3:]
+    child, terminal = pty.fork()
+    if child == 0:
+        os.execv(VX, [VX, "machine", "console", machine])
+    print(until_prompt(terminal, seconds, nudge=True))
+    time.sleep(1)
+    while select.select([terminal], [], [], 0)[0]:
+        os.read(terminal, CHUNK)
+    for command in commands:
+        os.write(terminal, command.encode() + b"\r")
+        print(until_prompt(terminal, seconds), flush=True)
+
+
+main()

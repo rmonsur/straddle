@@ -4,7 +4,22 @@ Page coherence between two servers that run one virtax machine. The patched virt
 
 One Linux guest boots across two real servers. Each runs a patched virtax VMM with one of the guest's two CPUs, and is home to half of its memory. The guest sees one machine: `nproc` says 2, and its memory is the sum of both parts.
 
-**State:** this works between two servers, over a connection that is authenticated and encrypted. Starting such a machine with virtax's own `vx` is written and its parts are tested, but it has not run on a real cluster yet.
+**State:** this works on a real virtax cluster of two servers. virtax's own `vx` starts the machine, stops it and opens its console, and the connection between the servers is authenticated and encrypted.
+
+```text
+$ vx machine console mch_ff10bcda93d9ad1a76ff
+straddle# nproc
+2
+straddle# head -1 /proc/meminfo
+MemTotal:         986620 kB
+straddle# straddle-work
+straddle-work: one processor counts the primes in 6.16s
+straddle-work: processor 0 searched 4950000 numbers
+straddle-work: processor 1 searched 5050000 numbers
+straddle-work: one processor counts the primes in 5.61s
+straddle-work: 2 processors count them in 3.46s, 1.62 times as fast
+straddle-work: 2 threads, 664579 primes, 40000 adds, 4000 locked adds, 3.8s
+```
 
 ## How it works
 
@@ -63,7 +78,16 @@ vx machine create "$DISK" --kind efi --cpus 2 --memory 1G --on one --label strad
 
 The worker the machine is on asks the other one, over virtax's own calls between workers, to run its side. The control node, the API and `vx` are virtax's own, unchanged. The machine gets a shell on its console; it does not see the disk that `vx` wants it to have.
 
-`scripts/cluster` makes such a cluster of two servers: virtax's release from its own installer, then our worker, VMM and guest in place of the release's.
+`vx machine get` says why when such a machine cannot start: `Waiting for: the cluster has no worker nobody, which straddle.with names`.
+
+`scripts/cluster` makes such a cluster of two servers, from your own computer: `pool`, then `up`, which runs virtax's own installer, then `ours`, which puts our worker, VMM and guest in place of the release's. It pins virtax 0.1.22, the release the fork comes from. Our worker does nothing in a cluster of 0.1.23, whose rules it does not know.
+
+`scripts/check-vx` goes through the life of such a machine. On 27 December, on the same two servers, everything passed:
+
+- `nproc` is 2, and the prime count is 1.55 to 1.65 times as fast on both CPUs as on one, in four runs.
+- When the second server's VMM was killed, `vx` showed the machine as stopped after 3 seconds, and `vx machine start` started it again.
+- A pause is refused, and the machine keeps running. `vx machine stop` ends both sides.
+- Four CPUs, a worker that does not exist, and a machine's own worker as the second are refused with the reason.
 
 ## Security
 
@@ -81,7 +105,8 @@ What this does not cover:
 
 - Two servers, two CPUs, and up to 3 GiB of memory in one piece.
 - No disk and no network: virtax's devices reach the guest's memory without the protocol seeing it. The guest has a serial console and an initramfs.
-- The machine cannot be paused, moved, saved or resized; the VMM refuses.
+- The machine cannot be paused, moved, saved or resized; the VMM refuses. `vx machine pause` itself reports no error, as it does not wait for the answer.
+- The guest does not answer the power button, so `vx machine stop` takes the 10 seconds virtax gives a guest.
 - Intel servers with `options kvm_intel eptad=0`. The VMM refuses to run a side where the setting is wrong.
 - `vx` counts the machine's memory and CPUs on the first worker only. The second checks that it has room when it is asked.
 - It is an experiment. Other systems have spread one guest over several servers before: [GiantVM](https://github.com/GiantVM) is one, and TidalScale sold another.
