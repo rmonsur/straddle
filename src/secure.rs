@@ -3,7 +3,7 @@
 
 use std::fmt;
 use std::io::{self, BufReader, Read, Write};
-use std::net::{SocketAddr, TcpListener, TcpStream};
+use std::net::TcpStream;
 use std::path::Path;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -22,6 +22,9 @@ const TAG: usize = 16;
 const MOST_OPEN: usize = MOST_SEALED - TAG;
 const LENGTH: usize = size_of::<u16>();
 const HANDSHAKE_WITHIN: Duration = Duration::from_secs(2);
+/// A server that says nothing for this long is taken for lost. Shorter cuts of
+/// the network are lived through.
+const SILENCE: Duration = Duration::from_secs(10);
 const CONFIRMED: &[u8] = b"confirmed";
 
 fn bad(why: impl fmt::Display) -> io::Error {
@@ -141,31 +144,19 @@ impl Channel {
         let mut handshake = handshake(key, machine, true)?;
         say(&mut handshake, &stream)?;
         hear(&mut handshake, &mut Until(&stream, Instant::now() + HANDSHAKE_WITHIN))?;
-        stream.set_read_timeout(None)?;
+        stream.set_read_timeout(Some(SILENCE))?;
         let mut channel = Self::new(stream, handshake)?;
         channel.writer.write_all(CONFIRMED)?;
         channel.writer.flush()?;
         Ok(channel)
     }
 
-    /// Waits for the server that has the key of `machine`. Others are told to
-    /// `refused`, and waiting goes on.
-    pub fn accept(
-        listener: &TcpListener,
-        key: &Key,
-        machine: &str,
-        mut refused: impl FnMut(SocketAddr, io::Error),
-    ) -> io::Result<Self> {
-        loop {
-            let (stream, from) = listener.accept()?;
-            match Self::answer(stream, key, machine) {
-                Ok(channel) => return Ok(channel),
-                Err(why) => refused(from, why),
-            }
-        }
+    /// How long the other server may say nothing before it counts as lost.
+    pub fn give_up_after(&mut self, silence: Duration) -> io::Result<()> {
+        self.writer.to.set_read_timeout(Some(silence))
     }
 
-    fn answer(stream: TcpStream, key: &Key, machine: &str) -> io::Result<Self> {
+    pub(crate) fn answer(stream: TcpStream, key: &Key, machine: &str) -> io::Result<Self> {
         let mut handshake = handshake(key, machine, false)?;
         let until = Instant::now() + HANDSHAKE_WITHIN;
         hear(&mut handshake, &mut Until(&stream, until))?;
@@ -178,7 +169,7 @@ impl Channel {
         if channel.reader.take_unread() != CONFIRMED {
             return Err(bad("the other server confirms nothing"));
         }
-        clone.set_read_timeout(None)?;
+        clone.set_read_timeout(Some(SILENCE))?;
         Ok(channel)
     }
 }

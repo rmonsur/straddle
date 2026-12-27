@@ -46,7 +46,7 @@ impl<M: Memory> Engine<M> {
     }
 
     /// Gives the oldest borrowed pages back whenever there are more than
-    /// `most`. Returns only on failure.
+    /// `most`. Returns only on failure, which ends the sharing.
     pub fn keep_under(&self, most: usize) -> Broken {
         loop {
             let page = self.cache.oldest_over(most);

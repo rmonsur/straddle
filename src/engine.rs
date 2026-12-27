@@ -2,21 +2,24 @@
 
 use std::io::{self, Write};
 use std::sync::mpsc::{self, Receiver, Sender};
-use std::sync::{Arc, Condvar, Mutex, MutexGuard};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError, RwLock};
 use std::thread;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use crate::aside::Aside;
 use crate::cache::Cache;
 use crate::counts::{Counters, Counts};
-use crate::ending::{Broken, Ending};
+use crate::ending::{Broken, Ending, Over};
 use crate::hold::Hold;
 use crate::home::HomePage;
 use crate::protocol::{Access, Action, Event, Message, Want};
 use crate::remote::RemotePage;
-use crate::secure::{Channel, Reader, Writer};
+use crate::secure::Channel;
 use crate::slot::{Page, Slot};
 use crate::wire::{self, Frame, Layout, PageBytes};
+
+/// How often one that waits for a page looks whether it still can come.
+const LOOK_EVERY: Duration = Duration::from_millis(50);
 
 /// The machine's memory on this server. The engine never calls it for one
 /// page from two threads at once.
@@ -41,15 +44,17 @@ pub enum Server {
 
 pub struct Engine<M> {
     pub memory: M,
-    layout: Layout,
+    pub(crate) layout: Layout,
     pub(crate) slots: Vec<(Mutex<Slot>, Condvar)>,
     pub(crate) cache: Cache,
+    /// Held to read while a page that was given away is not yet gone here.
+    giving: RwLock<()>,
     outgoing: Sender<Frame>,
     short_holds: Sender<(Instant, u64)>,
     long_holds: Sender<(Instant, u64)>,
-    ending: Ending,
-    counters: Counters,
-    asides: Sender<Aside>,
+    pub(crate) ending: Ending,
+    pub(crate) counters: Counters,
+    pub(crate) asides: Sender<Aside>,
     told: Mutex<Receiver<Aside>>,
 }
 
@@ -61,7 +66,7 @@ pub(crate) fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().expect("no thread died with the lock")
 }
 
-fn failed(error: io::Error) -> Broken {
+pub(crate) fn failed(error: io::Error) -> Broken {
     Broken(error.to_string())
 }
 
@@ -90,6 +95,7 @@ impl<M: Memory> Engine<M> {
             layout,
             slots: (0..layout.pages).map(slot).collect(),
             cache: Cache::default(),
+            giving: RwLock::default(),
             outgoing,
             short_holds,
             long_holds,
@@ -128,7 +134,7 @@ impl<M: Memory> Engine<M> {
         self.apply(page, &mut slot, Event::Fault(want), None)?;
         while slot.wakes == before {
             self.check()?;
-            slot = woken.wait(slot).expect("no thread died with the lock");
+            slot = woken.wait_timeout(slot, LOOK_EVERY).expect("no thread died with the lock").0;
         }
         Ok(())
     }
@@ -154,9 +160,10 @@ impl<M: Memory> Engine<M> {
         self.send(Frame::Aside(aside))
     }
 
-    /// Waits for the next aside of the other server. One thread does this.
+    /// Waits for the next aside of the other server, for ever once sharing
+    /// has broken: `until_over` tells of that. One thread does this.
     pub fn next_aside(&self) -> Result<Aside, Broken> {
-        lock(&self.told).recv().map_err(|_| Broken("the connection is closed".into()))
+        lock(&self.told).recv().map_err(|_| Broken("nobody passes asides on".into()))
     }
 
     /// Says that the machine has ended, so that the other server does not take
@@ -169,6 +176,15 @@ impl<M: Memory> Engine<M> {
         self.ending.left()
     }
 
+    pub fn left_by_us(&self) -> bool {
+        self.ending.left_by_us()
+    }
+
+    /// Returns once the other server has left or sharing has broken.
+    pub fn until_over(&self) -> Over {
+        self.ending.until_over()
+    }
+
     /// Goes on serving the other server until it needs nothing more either.
     pub fn finish(&self) -> Result<(), Broken> {
         self.leave()?;
@@ -179,6 +195,8 @@ impl<M: Memory> Engine<M> {
         self.counters.read()
     }
 
+    /// Whoever calls it, a failure ends the sharing: the page's state has
+    /// moved on, and the memory or the other server has not.
     pub(crate) fn apply(
         &self,
         page: u64,
@@ -186,9 +204,19 @@ impl<M: Memory> Engine<M> {
         event: Event,
         bytes: Option<Box<PageBytes>>,
     ) -> Result<(), Broken> {
+        let done = self.step(page, slot, event, bytes);
+        self.note(done.clone());
+        done
+    }
+
+    fn step(&self, page: u64, slot: &mut Slot, event: Event, bytes: Option<Box<PageBytes>>) -> Result<(), Broken> {
         let (next, actions) = slot.page.step(event).map_err(|violation| Broken(violation.to_string()))?;
         slot.page = next;
         let mut bytes = bytes;
+        // What is given away may leave before it is gone here, which saves the
+        // other server the wait: `settled` keeps that from being seen.
+        let _giving =
+            actions.contains(&Action::Drop).then(|| self.giving.read().unwrap_or_else(PoisonError::into_inner));
         for action in actions {
             match action {
                 Action::Install(access) => {
@@ -202,7 +230,7 @@ impl<M: Memory> Engine<M> {
                 Action::Protect => self.memory.protect(page).map_err(failed)?,
                 Action::Unprotect => self.memory.unprotect(page).map_err(failed)?,
                 Action::Drop => self.memory.drop_page(page).map_err(failed)?,
-                Action::Send(message) => self.send_page(page, message)?,
+                Action::Send(message) => self.send(self.frame(page, message)?)?,
                 Action::Wake => {
                     slot.wakes += 1;
                     self.memory.wake(page).map_err(failed)?;
@@ -212,6 +240,13 @@ impl<M: Memory> Engine<M> {
             }
         }
         Ok(())
+    }
+
+    /// Waits until the pages given away by now are gone here. All that is newer
+    /// than they are comes by one thread, which calls this first: so whoever
+    /// here sees something newer can no longer read an older copy.
+    pub(crate) fn settled(&self) {
+        drop(self.giving.write().unwrap_or_else(PoisonError::into_inner));
     }
 
     fn start_hold(&self, page: u64, slot: &mut Slot) -> Result<(), Broken> {
@@ -225,7 +260,7 @@ impl<M: Memory> Engine<M> {
         timer.send((now + hold.length(), page)).map_err(|_| Broken("the timer ended".into()))
     }
 
-    fn send_page(&self, page: u64, message: Message) -> Result<(), Broken> {
+    fn frame(&self, page: u64, message: Message) -> Result<Frame, Broken> {
         let bytes = match message.carries_page() {
             true => {
                 self.counters.page_sent();
@@ -233,68 +268,26 @@ impl<M: Memory> Engine<M> {
             }
             false => None,
         };
-        self.send(Frame::Page { page, message, bytes })
+        Ok(Frame::Page { page, message, bytes })
     }
 
-    fn send(&self, frame: Frame) -> Result<(), Broken> {
+    pub(crate) fn send(&self, frame: Frame) -> Result<(), Broken> {
         self.outgoing.send(frame).map_err(|_| Broken("the connection is closed".into()))
-    }
-
-    fn transmit(&self, frames: &Receiver<Frame>, mut to: Writer) -> Result<(), Broken> {
-        while let Ok(first) = frames.recv() {
-            let mut bye = false;
-            for frame in std::iter::once(first).chain(frames.try_iter()) {
-                wire::write(&mut to, &frame).map_err(failed)?;
-                bye |= frame == Frame::Bye;
-            }
-            to.flush().map_err(failed)?;
-            if bye {
-                self.ending.said_bye();
-            }
-        }
-        Ok(())
-    }
-
-    fn receive(&self, mut from: Reader) -> Result<(), Broken> {
-        loop {
-            match wire::read(&mut from).map_err(failed)? {
-                Frame::Hello(_) => return Err(Broken("a second hello".into())),
-                Frame::Bye => {
-                    self.ending.peer_said_bye();
-                }
-                // Handled by who waits for them: were it done here, one that
-                // touches a missing page would wait for this very thread.
-                Frame::Aside(aside) => self.asides.send(aside).map_err(|_| Broken("nobody hears asides".into()))?,
-                Frame::Page { page, message, bytes } => {
-                    if page >= self.layout.pages {
-                        return Err(Broken("a page the machine does not have".into()));
-                    }
-                    if bytes.is_some() {
-                        self.counters.page_received();
-                    }
-                    let mut slot = lock(&self.slots[page as usize].0);
-                    self.apply(page, &mut slot, Event::Received(message), bytes)?;
-                }
-            }
-        }
     }
 
     fn end_holds(&self, due: &Receiver<(Instant, u64)>) {
         for (at, page) in due {
             thread::sleep(at.saturating_duration_since(Instant::now()));
-            let done = self.apply(page, &mut lock(&self.slots[page as usize].0), Event::HoldOver, None);
-            self.note(done);
+            if self.apply(page, &mut lock(&self.slots[page as usize].0), Event::HoldOver, None).is_err() {
+                return;
+            }
         }
     }
 
-    /// Keeps the first failure and tells everyone who waits of it.
+    /// Keeps the first failure, which `until_over` and `check` tell of.
     pub(crate) fn note(&self, result: Result<(), Broken>) {
-        let Err(broken) = result else { return };
-        self.ending.broke(broken);
-        for (slot, woken) in &self.slots {
-            // Taken so that a fault between its look and its wait is not missed.
-            drop(lock(slot));
-            woken.notify_all();
+        if let Err(broken) = result {
+            self.ending.broke(broken);
         }
     }
 }

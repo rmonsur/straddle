@@ -6,11 +6,14 @@
 
 pub mod aside;
 mod cache;
+pub mod clock;
 pub mod counts;
 pub mod ending;
 pub mod engine;
+pub mod guest;
 mod hold;
 pub mod home;
+mod listen;
 pub mod protocol;
 #[cfg(target_os = "linux")]
 pub mod real_memory;
@@ -18,6 +21,7 @@ pub mod remote;
 pub mod secure;
 mod slot;
 pub mod soft_memory;
+mod traffic;
 #[cfg(target_os = "linux")]
 mod userfault;
 pub mod wire;

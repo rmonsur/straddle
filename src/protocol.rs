@@ -67,7 +67,9 @@ pub enum Event {
     Evict,
 }
 
-/// What to do to this server's memory and the connection, in order.
+/// What to do to this server's memory, in order. What is sent has the bytes the
+/// page has at that point, and may arrive before the actions after it are done:
+/// `Engine::settled` keeps the other server's answer waiting for them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Action {
     /// Lay the received bytes in place with this access.

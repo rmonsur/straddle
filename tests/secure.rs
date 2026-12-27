@@ -11,6 +11,7 @@ use straddle::secure::{Channel, Key};
 const MACHINE: &str = "a machine";
 const SECRET: &[u8] = b"what the machine has in its memory";
 const LONG: usize = 200_000;
+const STRANGERS: usize = 5;
 const PATIENCE: Duration = Duration::from_secs(10);
 
 fn key(byte: u8) -> Key {
@@ -99,6 +100,15 @@ fn a_server_without_the_key_is_refused_and_the_right_one_still_gets_in() {
 }
 
 #[test]
+fn silent_callers_do_not_hold_the_right_one_up() {
+    let (at, _refused, accepted) = waiting();
+    let silent: Vec<TcpStream> = (0..STRANGERS).map(|_| tcp(at)).collect();
+    let mut first = Channel::connect(tcp(at), &key(1), MACHINE).expect("the same key");
+    talk(&mut first, &mut accepted.join().expect("the second"));
+    drop(silent);
+}
+
+#[test]
 fn a_listener_without_the_key_is_refused() {
     let (at, _refused, _accepted) = waiting();
     assert!(Channel::connect(tcp(at), &key(2), MACHINE).is_err());
@@ -114,7 +124,8 @@ fn a_recorded_connection_sent_again_is_refused() {
     let recorded: Vec<u8> = overheard.into_iter().flatten().collect();
 
     let (at, refused, _accepted) = waiting();
-    tcp(at).write_all(&recorded).expect("sent");
+    let mut again = tcp(at);
+    again.write_all(&recorded).expect("sent");
     let why = refused.recv_timeout(PATIENCE).expect("it is refused");
     assert!(why.contains("not what the other server sent"), "{why}");
 }

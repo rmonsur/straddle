@@ -30,6 +30,12 @@ const FAULT_PROTECTED: u64 = 1 << 1;
 const IOC_READ: u32 = 2;
 const IOC_READ_WRITE: u32 = 3;
 
+const CALL_AGREE: u32 = 0x3F;
+const CALL_REGISTER: u32 = 0x00;
+const CALL_WAKE: u32 = 0x02;
+const CALL_COPY: u32 = 0x03;
+const CALL_PROTECT: u32 = 0x06;
+
 const fn code<T>(direction: u32, number: u32) -> u32 {
     (direction << 30) | ((size_of::<T>() as u32) << 16) | ((API as u32) << 8) | number
 }
@@ -89,7 +95,7 @@ impl Userfault {
         let userfault = Self(unsafe { File::from_raw_fd(fd as i32) });
         let features = FEATURE_WRITE_PROTECT | FEATURE_MISSING_SHMEM | FEATURE_WRITE_PROTECT_SHMEM;
         let mut agree = Agree { api: API, features, ioctls: 0 };
-        userfault.call(code::<Agree>(IOC_READ_WRITE, 0x3F), &mut agree)?;
+        userfault.call(code::<Agree>(IOC_READ_WRITE, CALL_AGREE), &mut agree)?;
         Ok(userfault)
     }
 
@@ -105,7 +111,7 @@ impl Userfault {
     pub fn register(&self, start: u64, length: u64) -> io::Result<()> {
         let mode = REGISTER_MISSING | REGISTER_WRITE_PROTECT;
         let mut register = Register { start, length, mode, ioctls: 0 };
-        self.call(code::<Register>(IOC_READ_WRITE, 0x00), &mut register)
+        self.call(code::<Register>(IOC_READ_WRITE, CALL_REGISTER), &mut register)
     }
 
     pub fn copy(&self, to: u64, bytes: &[u8], protected: bool) -> io::Result<()> {
@@ -113,7 +119,7 @@ impl Userfault {
         let (from, length) = (bytes.as_ptr() as u64, bytes.len() as u64);
         loop {
             let mut copy = Copy { to, from, length, mode, copied: 0 };
-            match self.call(code::<Copy>(IOC_READ_WRITE, 0x03), &mut copy) {
+            match self.call(code::<Copy>(IOC_READ_WRITE, CALL_COPY), &mut copy) {
                 // The process's memory map was changing: nothing was copied.
                 Err(error) if error.raw_os_error() == Some(libc::EAGAIN) => {}
                 done => return done,
@@ -125,7 +131,7 @@ impl Userfault {
         let mode = if protected { PROTECT } else { UNPROTECT_WAKE_NOBODY };
         loop {
             let mut protect = Protect { start, length, mode };
-            match self.call(code::<Protect>(IOC_READ_WRITE, 0x06), &mut protect) {
+            match self.call(code::<Protect>(IOC_READ_WRITE, CALL_PROTECT), &mut protect) {
                 Err(error) if error.raw_os_error() == Some(libc::EAGAIN) => {}
                 done => return done,
             }
@@ -133,7 +139,7 @@ impl Userfault {
     }
 
     pub fn wake(&self, start: u64, length: u64) -> io::Result<()> {
-        self.call(code::<Range>(IOC_READ, 0x02), &mut Range { start, length })
+        self.call(code::<Range>(IOC_READ, CALL_WAKE), &mut Range { start, length })
     }
 
     /// Waits for the next thread that stops at a page.

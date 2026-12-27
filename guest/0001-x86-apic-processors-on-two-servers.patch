@@ -102,7 +102,7 @@ diff --color -urN a/arch/x86/kernel/apic/straddle.c b/arch/x86/kernel/apic/strad
 +
 +#include "local.h"
 +
-+/* These are also in the VMM: worker/vmm/src/vm/straddle/doors.rs */
++/* The VMM has the same: straddle/src/guest.rs */
 +#define STRADDLE_IPI		0x620
 +#define STRADDLE_START		0x624
 +#define STRADDLE_IOAPIC_INDEX	0x628

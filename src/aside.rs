@@ -12,6 +12,8 @@ const ACCESS_WRITE: u8 = 3;
 const ANSWER: u8 = 4;
 const WHAT_TIME: u8 = 5;
 const TIME: u8 = 6;
+const WHAT_RATE: u8 = 7;
+const RATE: u8 = 8;
 
 const PORTS: u8 = 0;
 const MEMORY: u8 = 1;
@@ -56,6 +58,9 @@ pub enum Aside {
     WhatTime,
     /// The machine's time stamp counter.
     Time(u64),
+    WhatRate,
+    /// How many thousand times a second that counter ticks.
+    Rate(u64),
 }
 
 fn bad(what: &str) -> io::Error {
@@ -130,6 +135,8 @@ impl Aside {
             Self::Answer(value) => Fields { kind: ANSWER, value, ..Fields::default() },
             Self::WhatTime => Fields { kind: WHAT_TIME, ..Fields::default() },
             Self::Time(value) => Fields { kind: TIME, value, ..Fields::default() },
+            Self::WhatRate => Fields { kind: WHAT_RATE, ..Fields::default() },
+            Self::Rate(value) => Fields { kind: RATE, value, ..Fields::default() },
         };
         fields.to_bytes()
     }
@@ -144,6 +151,8 @@ impl Aside {
             ANSWER => Ok(Self::Answer(fields.value)),
             WHAT_TIME => Ok(Self::WhatTime),
             TIME => Ok(Self::Time(fields.value)),
+            WHAT_RATE => Ok(Self::WhatRate),
+            RATE => Ok(Self::Rate(fields.value)),
             _ => Err(bad("no such aside")),
         }
     }
@@ -164,6 +173,8 @@ mod tests {
             Aside::Answer(u64::MAX),
             Aside::WhatTime,
             Aside::Time(1 << 63),
+            Aside::WhatRate,
+            Aside::Rate(2_800_214),
         ];
         for aside in asides {
             assert_eq!(Aside::from_bytes(&aside.to_bytes()).expect("an aside"), aside);
