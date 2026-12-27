@@ -1,5 +1,6 @@
 //! What a server has done so far, for its logs and the tests.
 
+use crate::engine::{lock, Engine, Memory};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 #[derive(Default)]
@@ -35,5 +36,15 @@ impl Counters {
             pages_sent: self.sent.load(Ordering::Relaxed),
             pages_received: self.received.load(Ordering::Relaxed),
         }
+    }
+}
+
+impl<M: Memory> Engine<M> {
+    /// The pages this server had to wait for most often, and how often.
+    pub fn busiest(&self, most: usize) -> Vec<(u64, u64)> {
+        let mut pages: Vec<_> = (0..).zip(&self.slots).map(|(page, (slot, _))| (page, lock(slot).wakes)).collect();
+        pages.sort_unstable_by_key(|(_, wakes)| std::cmp::Reverse(*wakes));
+        pages.truncate(most);
+        pages
     }
 }

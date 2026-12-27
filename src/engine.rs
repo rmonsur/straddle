@@ -4,21 +4,19 @@ use std::io::{self, Write};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use crate::aside::Aside;
 use crate::cache::Cache;
 use crate::counts::{Counters, Counts};
 use crate::ending::{Broken, Ending};
+use crate::hold::Hold;
 use crate::home::HomePage;
 use crate::protocol::{Access, Action, Event, Message, Want};
 use crate::remote::RemotePage;
 use crate::secure::{Channel, Reader, Writer};
 use crate::slot::{Page, Slot};
 use crate::wire::{self, Frame, Layout, PageBytes};
-
-/// How long a server keeps a page it was just given before it gives it up.
-pub const HOLD: Duration = Duration::from_micros(100);
 
 /// The machine's memory on this server. The engine never calls it for one
 /// page from two threads at once.
@@ -47,7 +45,8 @@ pub struct Engine<M> {
     pub(crate) slots: Vec<(Mutex<Slot>, Condvar)>,
     pub(crate) cache: Cache,
     outgoing: Sender<Frame>,
-    holds: Sender<(Instant, u64)>,
+    short_holds: Sender<(Instant, u64)>,
+    long_holds: Sender<(Instant, u64)>,
     ending: Ending,
     counters: Counters,
     asides: Sender<Aside>,
@@ -83,7 +82,8 @@ impl<M: Memory> Engine<M> {
             (Mutex::new(Slot::new(page)), Condvar::new())
         };
         let (outgoing, frames) = mpsc::channel();
-        let (holds, due) = mpsc::channel();
+        let (short_holds, short_due) = mpsc::channel();
+        let (long_holds, long_due) = mpsc::channel();
         let (asides, told) = mpsc::channel();
         let engine = Arc::new(Self {
             memory,
@@ -91,7 +91,8 @@ impl<M: Memory> Engine<M> {
             slots: (0..layout.pages).map(slot).collect(),
             cache: Cache::default(),
             outgoing,
-            holds,
+            short_holds,
+            long_holds,
             ending: Ending::default(),
             counters: Counters::default(),
             asides,
@@ -99,10 +100,14 @@ impl<M: Memory> Engine<M> {
         });
         // Sending has a thread of its own: were the receiver to send, two
         // full connections could leave each server waiting for the other.
-        let (sender, receiver, timer) = (engine.clone(), engine.clone(), engine.clone());
+        let (sender, receiver) = (engine.clone(), engine.clone());
         thread::spawn(move || sender.note(sender.transmit(&frames, to)));
         thread::spawn(move || receiver.note(receiver.receive(from)));
-        thread::spawn(move || timer.end_holds(&due));
+        // Holds of one length end in the order they began.
+        for due in [short_due, long_due] {
+            let timer = engine.clone();
+            thread::spawn(move || timer.end_holds(&due));
+        }
         Ok(engine)
     }
 
@@ -174,14 +179,6 @@ impl<M: Memory> Engine<M> {
         self.counters.read()
     }
 
-    /// The pages this server had to wait for most often, and how often.
-    pub fn busiest(&self, most: usize) -> Vec<(u64, u64)> {
-        let mut pages: Vec<_> = (0..).zip(&self.slots).map(|(page, (slot, _))| (page, lock(slot).wakes)).collect();
-        pages.sort_unstable_by_key(|(_, wakes)| std::cmp::Reverse(*wakes));
-        pages.truncate(most);
-        pages
-    }
-
     pub(crate) fn apply(
         &self,
         page: u64,
@@ -211,12 +208,21 @@ impl<M: Memory> Engine<M> {
                     self.memory.wake(page).map_err(failed)?;
                     self.slots[page as usize].1.notify_all();
                 }
-                Action::StartHold => {
-                    self.holds.send((Instant::now() + HOLD, page)).map_err(|_| Broken("the timer ended".into()))?;
-                }
+                Action::StartHold => self.start_hold(page, slot)?,
             }
         }
         Ok(())
+    }
+
+    fn start_hold(&self, page: u64, slot: &mut Slot) -> Result<(), Broken> {
+        let now = Instant::now();
+        let (holds, hold) = slot.holds.next(now);
+        slot.holds = holds;
+        let timer = match hold {
+            Hold::Short => &self.short_holds,
+            Hold::Long => &self.long_holds,
+        };
+        timer.send((now + hold.length(), page)).map_err(|_| Broken("the timer ended".into()))
     }
 
     fn send_page(&self, page: u64, message: Message) -> Result<(), Broken> {

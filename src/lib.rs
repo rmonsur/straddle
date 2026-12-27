@@ -9,6 +9,7 @@ mod cache;
 pub mod counts;
 pub mod ending;
 pub mod engine;
+mod hold;
 pub mod home;
 pub mod protocol;
 #[cfg(target_os = "linux")]

@@ -1,5 +1,6 @@
 //! What a server keeps for each page of the machine.
 
+use crate::hold::Holds;
 use crate::home::HomePage;
 use crate::protocol::{Access, Event, Step};
 use crate::remote::RemotePage;
@@ -25,11 +26,12 @@ pub(crate) struct Slot {
     pub wakes: u64,
     /// Whether the cache's queue names this page.
     pub queued: bool,
+    pub holds: Holds,
 }
 
 impl Slot {
     pub fn new(page: Page) -> Self {
-        Self { page, wakes: 0, queued: false }
+        Self { page, wakes: 0, queued: false, holds: Holds::default() }
     }
 
     pub fn borrowed(&self) -> bool {

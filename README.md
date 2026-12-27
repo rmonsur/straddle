@@ -24,12 +24,14 @@ straddle-work: 2 threads, 664579 primes, 40000 adds, 4000 locked adds, 3.8s
 ## How it works
 
 - **Memory.** Every 4 KiB page has a home on one server. A server may hold a page to read together with the other, or to write alone. When a CPU touches a page its server does not hold, Linux stops it (`userfaultfd`), the page comes over the network, and the CPU goes on. Each server holds only so much of the other's part and sends the rest back.
+- **Progress.** A server keeps a page that just came for 100 microseconds, so that the instruction that wanted it can finish. One instruction can need several pages at once, and each takes longer than that to come. In early runs a CPU could try the same instruction tens of thousands of times, and one boot in four took over a minute. So a page that keeps going back and forth is kept for 2 milliseconds every eighth time (`src/hold.rs`, `tests/progress.rs`).
 - **The second CPU.** The guest's kernel starts it, and interrupts it, through I/O ports in place of the interrupt controller. The VMM carries those to the other server.
 - **Devices.** They all belong to the first server. What the second CPU says to them is forwarded.
 - **When a server is lost,** half of the memory is lost with it, so the other VMM says why and ends the machine.
 
 - `src/home.rs`, `src/remote.rs`: the protocol, as pure functions
 - `src/engine.rs`: runs it for every page over one connection
+- `src/hold.rs`: how long a server keeps a page that just came
 - `src/secure.rs`: that connection, authenticated and encrypted
 - `src/soft_memory.rs`: stand-in for the machine's memory
 - `src/real_memory.rs`, `src/userfault.rs`: memory a virtual machine can run on (Linux)
@@ -61,11 +63,11 @@ The guest has a serial console and an initramfs; it has no disk or network, beca
 
 `scripts/check-two-servers` runs from your own computer against two servers. On 27 December, on two Google Cloud `n2-standard-4` in one zone, which are virtual machines themselves, with the connection encrypted. An unencrypted round trip between the VMMs took at least 163 microseconds.
 
-- All four boots passed, two machines at a time. `nproc` is 2, and every total of the test program is right.
-- Counting the primes below ten million was 1.39 to 1.77 times as fast on both CPUs as on one that stays on the first server.
+- All 12 boots passed, two machines at a time. `nproc` is 2, and every total of the test program is right.
+- Counting the primes below ten million was 1.43 to 1.89 times as fast on both CPUs as on one that stays on the first server.
 - When either server's VMM is killed, the other one says why and ends within a second.
 - Before encryption was added, a 640 MiB machine with 512 MiB of it on the second server wrote and read back 420 MiB correctly. The first server never held more than 155 MiB of it, sampled every few seconds.
-- It is slow where the CPUs share: with two machines at a time, a boot takes 28 to 33 seconds. `scripts/busiest` names the pages that go back and forth most; the tick counter's page leads.
+- It is slow where the CPUs share: with two machines at a time, a boot takes 23 to 31 seconds. `scripts/busiest` names the pages that go back and forth most; the pages of the kernel's page tables and its tick counter lead.
 
 ## Starting one with vx
 
@@ -82,10 +84,10 @@ The worker the machine is on asks the other one, over virtax's own calls between
 
 `scripts/cluster` makes such a cluster of two servers, from your own computer: `pool`, then `up`, which runs virtax's own installer, then `ours`, which puts our worker, VMM and guest in place of the release's. It pins virtax 0.1.22, the release the fork comes from. Our worker does nothing in a cluster of 0.1.23, whose rules it does not know.
 
-`scripts/check-vx` goes through the life of such a machine. On 27 December, on the same two servers, everything passed:
+`scripts/check-vx` goes through the life of such a machine. On 27 December, on the same two servers, everything passed, twice:
 
-- `nproc` is 2, and the prime count is 1.55 to 1.65 times as fast on both CPUs as on one, in four runs.
-- When the second server's VMM was killed, `vx` showed the machine as stopped after 3 seconds, and `vx machine start` started it again.
+- `nproc` is 2, and the prime count was 1.53 and 1.81 times as fast on both CPUs as on one.
+- When the second server's VMM was killed, `vx` showed the machine as stopped within 3 seconds, and `vx machine start` started it again.
 - A pause is refused, and the machine keeps running. `vx machine stop` ends both sides.
 - Four CPUs, a worker that does not exist, and a machine's own worker as the second are refused with the reason.
 
