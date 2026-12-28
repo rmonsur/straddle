@@ -19,7 +19,7 @@ def bad_pages(found, wanted):
     return [at // page for at in range(0, BLOCK, page) if found[at:at + page] != wanted[at:at + page]]
 
 
-def write(who, size):
+def write(who, size, run):
     memory = mmap.mmap(-1, size, flags=mmap.MAP_PRIVATE | mmap.MAP_ANONYMOUS)
     turn = checked = bad = done = 0
     longest = 0.0
@@ -40,17 +40,19 @@ def write(who, size):
             longest, before = max(longest, now - before), now
             if now - said >= SAYS_EVERY:
                 rate = done / (now - said) / 1e6
-                print(f"{time.time():.2f} writer {who} turn {turn} {rate:.0f} MB/s longest {longest * 1e3:.0f} ms "
+                print(f"{time.time():.2f} run {run} writer {who} turn {turn} {rate:.0f} MB/s longest {longest * 1e3:.0f} ms "
                       f"checked {checked >> 30} GiB bad {bad}", flush=True)
                 said, done, longest = now, 0, 0.0
 
 
 def main():
+    # Another run after a move means that the machine started again.
+    run = os.urandom(4).hex()
     procs, size = int(os.environ["PROCS"]), int(os.environ["MIB"]) << 20
     for who in range(1, procs):
         if os.fork() == 0:
-            return write(who, size)
-    write(0, size)
+            return write(who, size, run)
+    write(0, size, run)
 
 
 main()

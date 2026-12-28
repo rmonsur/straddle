@@ -10,7 +10,7 @@
 # restart-target or restart-source (that server's worker starts again).
 #
 # Needs `scripts/cluster up` and then `ours`, or `stock` to see what virtax does
-# by itself. PROCS writers of MIB MiB each; what they said is in logs/.
+# by itself. MACHINE is one made before; else PROCS writers of MIB MiB each; what they said is in logs/.
 set -u
 cd "$(dirname "$0")/.." || exit 1
 . scripts/servers
@@ -19,7 +19,7 @@ rate=${1:?a rate, such as 1gbit, or off} fault=${2:-}
 procs=${PROCS:-4} mib=${MIB:-1024} memory=${MEMORY:-6G}
 mkdir -p logs
 limit "$rate"
-machine=$(running mover)
+machine=${MACHINE:-$(running mover)}
 if [ -z "$machine" ]; then
     machine=$(make mover python:3-alpine moves/writer.py --command python3 --command -c \
         --cpus "$procs" --memory "$memory" --env "PROCS=$procs" --env "MIB=$mib")
@@ -27,8 +27,10 @@ if [ -z "$machine" ]; then
 fi
 echo "at most $rate between the servers"
 log="logs/move-$(date +%H%M%S)-$rate${fault:+-$fault}"
+vx machine logs "$machine" --tail 20 > "$log.before" 2>&1
 move "$machine" "$log" "$fault" || exit 1
 # The writers go on a little, so that they check what came last.
 sleep 5
 vx machine logs "$machine" > "$log.writers" 2>&1
+# shellcheck disable=SC2154
 python3 moves/report.py "$log"

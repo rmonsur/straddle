@@ -42,14 +42,23 @@ def show_end(source, target):
     return called_off
 
 
-def show_writers(said):
-    bad = sum("BAD" in line for line in said)
+def runs(said):
+    """Which runs of the writers wrote these lines: one, unless the machine started again."""
+    return {m[1] for line in said if (m := re.search(r" run (\w+) writer", line))}
+
+
+def show_writers(said, before):
+    bad = max((int(m[1]) for l in said if (m := re.search(r" bad (\d+)", l))), default=0)
+    bad += sum("BAD" in line for line in said)
+    again = runs(said) != runs(before)
+    if again:
+        print("  THE MACHINE STARTED AGAIN: nothing it had in memory came along")
     longest = max((int(m[1]) for l in said if (m := re.search(r"longest (\d+) ms", l))), default=0)
     checked = {m[1]: int(m[2]) for l in said if (m := re.search(r"writer (\d+) .*checked (\d+) GiB", l))}
     slowest = min((int(m[1]) for l in said if (m := re.search(r" (\d+) MB/s", l))), default=0)
     print(f"  writers: {sum(checked.values())} GiB checked, {bad} spoiled blocks; "
           f"slowest second {slowest} MB/s, longest without a write {longest} ms")
-    return bad + (not sum(checked.values()))
+    return bad + again + (not sum(checked.values()))
 
 
 def show_orders(said, kept):
@@ -69,7 +78,7 @@ def main():
     called_off = show_end(source, target)
     if sys.argv[2:] == ["orders"]:
         return show_orders(lines("orders"), lines("kept")) + called_off
-    return show_writers(lines("writers")) + called_off
+    return show_writers(lines("writers"), lines("before")) + called_off
 
 
 sys.exit(1 if main() else 0)
