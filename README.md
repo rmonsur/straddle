@@ -2,12 +2,12 @@
 
 Two things [virtax](https://virtax.dev) could not do with a running machine and two servers:
 
-1. **Move a machine that is too busy to move.** virtax calls such a move off. Ours finishes, and the programs in the machine keep running.
+1. **Move a machine that is too busy to move.** virtax calls the move off when its programs write memory faster than the network carries. Ours finishes, and the programs in the machine keep running.
 2. **Run one machine on both servers at once.** One Linux guest, with a CPU and half of its memory on each.
 
 Everything here was built during the virtax holiday hackathon, on top of virtax 0.1.23. The changed virtax is in [virtax-straddle](https://github.com/rmonsur/virtax-straddle).
 
-## Moves that always finish
+## Moves that finish
 
 virtax copies a machine's memory while it runs, and calls the move off when the machine writes faster than the network carries. [Its documentation](https://docs.virtax.dev/internals/machines-and-points#move) says so. We let the machine run on the other server before all of its memory is there. The pages it touches come first, the rest right after.
 
@@ -45,7 +45,7 @@ Then we broke things while the pages were still coming. The machine ran on each 
 
 Measured on 28 December, on two Google Cloud `n2-standard-4` in one zone, by `scripts/check-move`. Over 2.5 Gbit/s stock virtax moves this same machine by itself, in 62 s and held still for 39 ms. There is nothing to gain there, and our version leaves such moves as they are.
 
-**The price:** until the last page is there, the machine needs both servers, and losing either loses it. So this is off unless a worker's configuration says `move_late = true`, and is then used only where the move would have failed.
+**The price:** until the last page is there, the machine needs both servers, and losing either loses it. So this is off unless a worker's configuration says `move_late = true`, and is then used only where the move would have failed. A machine whose *disk* is written faster than the network carries is still called off, and runs on where it was.
 
 How it works, and what happens when something breaks: [docs/moves.md](docs/moves.md).
 

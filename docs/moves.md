@@ -1,4 +1,4 @@
-# Moves that always finish
+# Moves that finish
 
 virtax moves a running machine by copying its memory while it runs, round after round, and then holds it still for the last bit. A machine that writes faster than the network carries never gets to a last bit. virtax then calls the move off, and the machine stays where it was.
 
