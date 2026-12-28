@@ -2,6 +2,7 @@
 # On the server: the one-CPU guest with most of its memory on the other side,
 # a guest whose lender is killed, and the stress test. About two minutes.
 set -u
+[ "$(id -u)" = 0 ] || { echo "run it with sudo: it starts machines and writes logs as root" >&2; exit 2; }
 here=$(dirname "$(realpath "$0")")
 # `sudo` makes HOME that of root; what is built lies beside this repository.
 HOME=$(realpath "$here/../..")

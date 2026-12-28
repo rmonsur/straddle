@@ -2,6 +2,7 @@
 # On the server: boots the two-CPU guest `check-two-cpus [ROUNDS]` times, two
 # at once; checks who runs which processor; kills the second server's vmm.
 set -u
+[ "$(id -u)" = 0 ] || { echo "run it with sudo: it starts machines and writes logs as root" >&2; exit 2; }
 here=$(dirname "$(realpath "$0")")
 # `sudo` makes HOME that of root; what is built lies beside this repository.
 HOME=$(realpath "$here/../..")
