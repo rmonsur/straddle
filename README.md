@@ -44,6 +44,7 @@ The rest of the fork is virtax 0.1.23 as released, but for the few lines that ca
 
 - `src/home.rs`, `src/remote.rs`: the protocol, as pure functions
 - `src/engine.rs`: runs it for every page over one connection
+- `src/asking.rs`: asks the other server something, such as what a device says, and waits for the answer
 - `src/clock.rs`: how far one server's clock is from the other's
 - `src/guest.rs`: the I/O ports the guest's kernel and the VMM have agreed on
 - `src/hold.rs`: how long a server keeps a page that just came
@@ -55,7 +56,7 @@ The rest of the fork is virtax 0.1.23 as released, but for the few lines that ca
 - `tests/failures.rs`: a slow, a failing and a silent server
 - `tests/two_processes.rs`: two processes share memory and look for lost or reordered writes
 
-Run `cargo test`, and `scripts/test-linux` for the kernel-enforced memory (needs Docker). `scripts/coverage` runs on the first server: the tests run 94.6 % of the library's lines.
+Run `cargo test`, and `scripts/test-linux` for the kernel-enforced memory (needs Docker). `scripts/coverage` runs on the first server: the tests run 94.9 % of the library's lines.
 
 ## The one-CPU guest
 

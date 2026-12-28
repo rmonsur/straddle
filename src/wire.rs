@@ -6,7 +6,7 @@ use crate::aside::{Aside, ASIDE_SIZE};
 use crate::protocol::{Access, Message, Want};
 
 pub const PAGE_SIZE: usize = 4096;
-const VERSION: u8 = 2;
+const VERSION: u8 = 3;
 const HEADER: usize = 10;
 
 pub type PageBytes = [u8; PAGE_SIZE];
@@ -43,6 +43,8 @@ pub enum Frame {
     /// This server asks for nothing more, and goes on answering.
     Bye,
     Aside(Aside),
+    /// To the one question the other server has open.
+    Answer(u64),
     /// This server has nothing to say, and is there.
     Alive,
 }
@@ -56,6 +58,7 @@ const EVICTED: u8 = 5;
 const BYE: u8 = 6;
 const ASIDE: u8 = 7;
 const ALIVE: u8 = 8;
+const ANSWER: u8 = 9;
 /// Set in the second byte of a frame that a page's bytes follow.
 const WITH_BYTES: u8 = 0x80;
 
@@ -138,6 +141,7 @@ pub fn write(to: &mut impl Write, frame: &Frame) -> io::Result<()> {
         }
         Frame::Bye => to.write_all(&header(BYE, 0, 0)),
         Frame::Alive => to.write_all(&header(ALIVE, 0, 0)),
+        Frame::Answer(value) => to.write_all(&header(ANSWER, 0, *value)),
         Frame::Aside(aside) => {
             to.write_all(&header(ASIDE, 0, 0))?;
             to.write_all(&aside.to_bytes())
@@ -167,6 +171,7 @@ pub fn read(from: &mut impl Read) -> io::Result<Frame> {
         HELLO => Err(bad("the other server speaks another version")),
         BYE => Ok(Frame::Bye),
         ALIVE => Ok(Frame::Alive),
+        ANSWER => Ok(Frame::Answer(number)),
         ASIDE => {
             let mut bytes = [0; ASIDE_SIZE];
             from.read_exact(&mut bytes)?;
@@ -222,6 +227,7 @@ mod tests {
         assert_eq!(there_and_back(&hello), hello);
         assert_eq!(there_and_back(&Frame::Bye), Frame::Bye);
         assert_eq!(there_and_back(&Frame::Alive), Frame::Alive);
+        assert_eq!(there_and_back(&Frame::Answer(u64::MAX)), Frame::Answer(u64::MAX));
         let aside = Frame::Aside(Aside::Start { at: 5 });
         assert_eq!(there_and_back(&aside), aside);
     }

@@ -5,6 +5,7 @@
 //! against a `Memory` and an encrypted TCP connection.
 
 pub mod aside;
+mod asking;
 mod cache;
 pub mod clock;
 pub mod counts;

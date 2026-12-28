@@ -9,11 +9,8 @@ const INTERRUPT: u8 = 0;
 const START: u8 = 1;
 const ACCESS_READ: u8 = 2;
 const ACCESS_WRITE: u8 = 3;
-const ANSWER: u8 = 4;
-const WHAT_TIME: u8 = 5;
-const TIME: u8 = 6;
-const WHAT_RATE: u8 = 7;
-const RATE: u8 = 8;
+const TIME: u8 = 4;
+const RATE: u8 = 5;
 
 const PORTS: u8 = 0;
 const MEMORY: u8 = 1;
@@ -42,6 +39,17 @@ pub struct DeviceAccess {
     pub value: Option<u64>,
 }
 
+/// What one server asks the other, which answers with a number.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Question {
+    /// Answered with what was read, or 0 once a write is done.
+    Access(DeviceAccess),
+    /// The machine's time stamp counter.
+    Time,
+    /// How many thousand times a second that counter ticks.
+    Rate,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Aside {
     Interrupt {
@@ -52,15 +60,8 @@ pub enum Aside {
     Start {
         at: u32,
     },
-    Access(DeviceAccess),
-    /// To the last access: what was read, or 0 once a write is done.
-    Answer(u64),
-    WhatTime,
-    /// The machine's time stamp counter.
-    Time(u64),
-    WhatRate,
-    /// How many thousand times a second that counter ticks.
-    Rate(u64),
+    /// Wants an `Engine::answer`.
+    Ask(Question),
 }
 
 fn bad(what: &str) -> io::Error {
@@ -113,7 +114,8 @@ impl Fields {
         if self.length == 0 || self.length > MOST_BYTES {
             return Err(bad("a device access of no such length"));
         }
-        Ok(Aside::Access(DeviceAccess { space, address: self.address, length: self.length, value }))
+        let access = DeviceAccess { space, address: self.address, length: self.length, value };
+        Ok(Aside::Ask(Question::Access(access)))
     }
 }
 
@@ -124,7 +126,7 @@ impl Aside {
                 Fields { kind: INTERRUPT, detail: vector, target: processor, ..Fields::default() }
             }
             Self::Start { at } => Fields { kind: START, target: at, ..Fields::default() },
-            Self::Access(DeviceAccess { space, address, length, value }) => Fields {
+            Self::Ask(Question::Access(DeviceAccess { space, address, length, value })) => Fields {
                 kind: if value.is_some() { ACCESS_WRITE } else { ACCESS_READ },
                 detail: if space == Space::Ports { PORTS } else { MEMORY },
                 length,
@@ -132,11 +134,8 @@ impl Aside {
                 value: value.unwrap_or(0),
                 ..Fields::default()
             },
-            Self::Answer(value) => Fields { kind: ANSWER, value, ..Fields::default() },
-            Self::WhatTime => Fields { kind: WHAT_TIME, ..Fields::default() },
-            Self::Time(value) => Fields { kind: TIME, value, ..Fields::default() },
-            Self::WhatRate => Fields { kind: WHAT_RATE, ..Fields::default() },
-            Self::Rate(value) => Fields { kind: RATE, value, ..Fields::default() },
+            Self::Ask(Question::Time) => Fields { kind: TIME, ..Fields::default() },
+            Self::Ask(Question::Rate) => Fields { kind: RATE, ..Fields::default() },
         };
         fields.to_bytes()
     }
@@ -148,11 +147,8 @@ impl Aside {
             START => Ok(Self::Start { at: fields.target }),
             ACCESS_READ => fields.access(None),
             ACCESS_WRITE => fields.access(Some(fields.value)),
-            ANSWER => Ok(Self::Answer(fields.value)),
-            WHAT_TIME => Ok(Self::WhatTime),
-            TIME => Ok(Self::Time(fields.value)),
-            WHAT_RATE => Ok(Self::WhatRate),
-            RATE => Ok(Self::Rate(fields.value)),
+            TIME => Ok(Self::Ask(Question::Time)),
+            RATE => Ok(Self::Ask(Question::Rate)),
             _ => Err(bad("no such aside")),
         }
     }
@@ -168,13 +164,10 @@ mod tests {
         let asides = [
             Aside::Interrupt { processor: 1, vector: 0xfd },
             Aside::Start { at: 0x9_9000 },
-            Aside::Access(access),
-            Aside::Access(DeviceAccess { space: Space::Ports, value: Some(0), ..access }),
-            Aside::Answer(u64::MAX),
-            Aside::WhatTime,
-            Aside::Time(1 << 63),
-            Aside::WhatRate,
-            Aside::Rate(2_800_214),
+            Aside::Ask(Question::Access(access)),
+            Aside::Ask(Question::Access(DeviceAccess { space: Space::Ports, value: Some(0), ..access })),
+            Aside::Ask(Question::Time),
+            Aside::Ask(Question::Rate),
         ];
         for aside in asides {
             assert_eq!(Aside::from_bytes(&aside.to_bytes()).expect("an aside"), aside);

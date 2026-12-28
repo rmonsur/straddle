@@ -7,6 +7,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use crate::aside::Aside;
+use crate::asking::Asking;
 use crate::cache::Cache;
 use crate::counts::{Counters, Counts};
 use crate::ending::{Broken, Ending, Over};
@@ -18,8 +19,9 @@ use crate::secure::Channel;
 use crate::slot::{Page, Slot};
 use crate::wire::{self, Frame, Layout, PageBytes};
 
-/// How often one that waits for a page looks whether it still can come.
-const LOOK_EVERY: Duration = Duration::from_millis(50);
+/// How often one that waits for the other server looks whether what it waits
+/// for still can come.
+pub(crate) const LOOK_EVERY: Duration = Duration::from_millis(50);
 
 /// The machine's memory on this server. The engine never calls it for one
 /// page from two threads at once.
@@ -56,6 +58,7 @@ pub struct Engine<M> {
     pub(crate) counters: Counters,
     pub(crate) asides: Sender<Aside>,
     told: Mutex<Receiver<Aside>>,
+    pub(crate) asking: Asking,
 }
 
 pub fn at_home(layout: Layout, server: Server, page: u64) -> bool {
@@ -103,6 +106,7 @@ impl<M: Memory> Engine<M> {
             counters: Counters::default(),
             asides,
             told: Mutex::new(told),
+            asking: Asking::default(),
         });
         // Sending has a thread of its own: were the receiver to send, two
         // full connections could leave each server waiting for the other.

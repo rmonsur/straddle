@@ -56,6 +56,7 @@ impl<M: Memory> Engine<M> {
                 // Handled by who waits for them: were it done here, one that
                 // touches a missing page would wait for this very thread.
                 Frame::Aside(aside) => self.asides.send(aside).map_err(|_| Broken("nobody hears asides".into()))?,
+                Frame::Answer(answer) => self.asking.heard(answer)?,
                 Frame::Page { page, message, bytes } => {
                     if page >= self.layout.pages {
                         return Err(Broken("a page the machine does not have".into()));
