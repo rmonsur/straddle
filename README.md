@@ -39,9 +39,9 @@ Then we broke things while the pages were still coming. The machine ran on each 
 
 | | Longest a program could not write |
 |---|---|
-| The network between the servers cut for 10 s | 10.4 s |
+| The network between the servers cut for 10 s | 10.2 s |
 | The new server's worker started again | 1.9 s |
-| The old server's worker started again | 11.4 s |
+| The old server's worker started again | 11.3 s |
 
 Measured on 28 December, on two Google Cloud `n2-standard-4` in one zone, by `scripts/check-move`. Over 2.5 Gbit/s stock virtax moves this same machine by itself, in 62 s and held still for 39 ms. There is nothing to gain there, and our version leaves such moves as they are.
 
