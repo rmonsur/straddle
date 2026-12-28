@@ -8,7 +8,8 @@ cd "$(dirname "$0")/.."
 . "$HOME/.cargo/env"
 export CARGO_TARGET_DIR=$HOME/cov
 . <(cargo llvm-cov show-env --sh)
-rm -f "$CARGO_TARGET_DIR"/*.profraw
+# The test programs of an earlier version would be counted as well.
+cargo llvm-cov clean --workspace
 cargo test --lib --tests
 cargo build --bin straddle-stress
 STRADDLE_KEY_FILE=$(mktemp)
