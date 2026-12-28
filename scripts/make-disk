@@ -1,0 +1,19 @@
+#!/bin/bash
+# On the first server: makes the disk of a machine on two servers, a file that
+# holds Debian with a compiler and SQLite. `make-disk [NAME] [SIZE]`; then give
+# a machine the label straddle.disk=NAME.
+set -euo pipefail
+name=${1:-debian} size=${2:-4G} disks=/var/lib/virtax/straddle
+here=$(cd "$(dirname "$0")/.." && pwd)
+root=$(mktemp -d)
+trap 'sudo rm -rf "$root"' EXIT
+command -v debootstrap > /dev/null || sudo apt-get install -y -q debootstrap
+sudo debootstrap --variant=minbase --include=gcc,libc6-dev,make,sqlite3,procps,util-linux,python3-minimal \
+    stable "$root" https://deb.debian.org/debian
+sudo install -m 755 "$here/guest/disk-init" "$root/sbin/straddle-init"
+echo straddle | sudo tee "$root/etc/hostname" > /dev/null
+sudo install -d "$disks"
+sudo rm -f "$disks/$name"
+sudo truncate -s "$size" "$disks/$name"
+sudo mkfs.ext4 -q -d "$root" "$disks/$name"
+ls -lsh "$disks/$name"

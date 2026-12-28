@@ -20,6 +20,14 @@ if grep -q straddle.work /proc/cmdline; then
     /bin/straddle-work && echo "straddle-guest: WORK PASS" || echo "straddle-guest: WORK FAIL"
     grep -E 'CPU|LOC|RES|CAL|TLB' /proc/interrupts
 fi
+# With a disk, the system on it goes on from here: its shell, or its own init.
+if grep -q straddle.disk /proc/cmdline; then
+    mkdir -p /disk
+    mount -t ext4 /dev/vda /disk || { echo "straddle-guest: the disk has no ext4"; poweroff -f; }
+    for made in proc sys dev; do mkdir -p "/disk/$made"; mount --move "/$made" "/disk/$made"; done
+    cp /bin/straddle-work /disk/usr/local/bin/ 2> /dev/null
+    exec switch_root /disk /sbin/straddle-init
+fi
 if grep -q straddle.shell /proc/cmdline; then
     # `vx machine stop` presses the power button, and waits for an answer.
     # Without the last two, acpid ends without a word.
