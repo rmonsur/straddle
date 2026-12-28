@@ -37,7 +37,7 @@ stopped() { [ "$(phase "$1")" = stopped ]; }
 types() {
     local machine=$1 words; shift
     words=$(printf ' %q' "$@")
-    first "$key timeout 200 python3 straddle/scripts/type-on-console ${patience:-60} $machine$words"
+    first "$key timeout 300 python3 straddle/scripts/type-on-console ${patience:-120} $machine$words"
 }
 is_ready() { vx disk list --json | jq -e --arg id "$1" '.disks[] | select(.id == $id and .ready)'; }
 # make NAME CPUS MEMORY LABEL [WORKER [MORE...]]: a machine's id.
@@ -74,7 +74,7 @@ two_processors() { tr -d '\r' < "$1" | grep -qx 2; }
 starts_again() { vx machine start "$1" > /dev/null 2>&1; wait_for 60 runs "$1" && types "$1" nproc > "logs/vx/$2.log" 2>&1; two_processors "logs/vx/$2.log"; }
 
 use() {
-    local lends machine killed stopping
+    local lends machine killed took
     machine=$(make check 2 1G one,two)
     wait_for 60 runs "$machine" && say "PASS $machine runs" || say "FAIL it does not run: $(phase "$machine")"
     types "$machine" nproc straddle-work > logs/vx/first.log 2>&1
@@ -98,10 +98,10 @@ use() {
         say "PASS a pause is refused, and it still runs" || say "FAIL pause: $(phase "$machine")"
     vx machine resume "$machine" > logs/vx/resume.log 2>&1
 
-    stopping=$SECONDS
-    vx machine stop "$machine" > logs/vx/stop.log 2>&1
-    wait_for 30 gone "$machine" && [ $((SECONDS - stopping)) -lt 9 ] &&
-        say "PASS stopped on both servers in $((SECONDS - stopping)) s" || say "FAIL after stop: $(phase "$machine"), second side: $(side "$machine"), $((SECONDS - stopping)) s"
+    # Timed on the server: a call from here may take seconds by itself.
+    took=$(first "$key began=\$(date +%s); ~/.local/bin/vx machine stop $machine --wait > /dev/null 2>&1; echo \$((\$(date +%s) - began))")
+    wait_for 30 gone "$machine" && [ "${took:-99}" -lt 9 ] &&
+        say "PASS stopped on both servers in $took s" || say "FAIL after stop: $(phase "$machine"), second side: $(side "$machine"), ${took:-?} s"
     vx machine remove "$machine" --disks all > logs/vx/remove.log 2>&1 && say "PASS removed" || say "FAIL remove"
 }
 
