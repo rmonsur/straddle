@@ -1,11 +1,13 @@
 #!/bin/bash
 # From your own computer, with a cluster from `scripts/cluster`: takes machines
-# on two workers through their lives with vx, four things at a time:
+# on two workers through their lives with vx, all of these at a time:
 #   use     runs a program on both CPUs, kills the second side, starts again, stops
 #   cuts    the same machine the other way round: cuts the network for a moment
 #           and for good, and reboots the guest
 #   fill    has one program use more memory than either server's half
 #   refuse  asks for machines that cannot be
+#   disk    compiles and keeps a database on a disk, which outlives a stop
+#           (it must have been made, with scripts/make-disk)
 set -u
 cd "$(dirname "$0")/.." || exit 1
 . scripts/servers
@@ -38,12 +40,12 @@ types() {
     first "$key timeout 200 python3 straddle/scripts/type-on-console ${patience:-60} $machine$words"
 }
 is_ready() { vx disk list --json | jq -e --arg id "$1" '.disks[] | select(.id == $id and .ready)'; }
-# make NAME CPUS MEMORY LABEL [WORKER]: a machine's id.
+# make NAME CPUS MEMORY LABEL [WORKER [MORE...]]: a machine's id.
 make() {
     local disk
     disk=$(vx disk create 1G --name "$1" --json | jq -r .id)
     wait_for 20 is_ready "$disk"
-    vx machine create "$disk" --kind efi --name "$1" --cpus "$2" --memory "$3" --on "${5:-one}" --label "straddle.with=$4" --json | jq -r .id
+    vx machine create "$disk" --kind efi --name "$1" --cpus "$2" --memory "$3" --on "${5:-one}" --label "straddle.with=$4" "${@:6}" --json | jq -r .id
 }
 side_is_there() { [ -n "$(side "$1")" ]; }
 side() { for server in first second; do $server "pgrep -f '^/usr/local/bin/virtax-vmm .*straddle/$1'"; done; }
@@ -156,8 +158,24 @@ itself 2 1G one the worker the machine is on already
 BAD
 }
 
+disk() {
+    local machine patience=180
+    machine=$(make disk 2 1G one,two one --label straddle.disk=debian)
+    wait_for 60 runs "$machine"
+    types "$machine" straddle-disk-work > logs/vx/disk.log 2>&1
+    grep -q 'the second processor wrote .* ok 200000' logs/vx/disk.log &&
+        say "PASS Debian boots from a disk, compiles, and its second processor writes a database" || say "FAIL see logs/vx/disk.log"
+    vx machine stop "$machine" > /dev/null 2>&1; wait_for 30 gone "$machine"
+    vx machine start "$machine" > /dev/null 2>&1; wait_for 60 runs "$machine"
+    types "$machine" 'straddle-disk-work check' > logs/vx/disk-again.log 2>&1
+    grep -q 'the database is as it was left: ok 200000' logs/vx/disk-again.log &&
+        say "PASS the database is there after a stop and a start" || say "FAIL see logs/vx/disk-again.log"
+    vx machine stop "$machine" > /dev/null 2>&1; wait_for 30 stopped "$machine"
+    vx machine remove "$machine" --disks all > /dev/null 2>&1
+}
+
 jobs=()
-for part in use cuts fill refuse; do
+for part in use cuts fill refuse disk; do
     (failed=0; "$part"; exit "$failed") &
     jobs+=($!)
 done

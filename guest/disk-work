@@ -1,11 +1,11 @@
 #!/bin/bash
-# In a machine on two servers with a disk: compiles the same C files with one
-# processor and with both, which must give the same objects, and has the second
+# In a machine on two servers with a disk: compiles C files, compresses files
+# with one processor and with both, which must give the same, and has the second
 # server's processor write a database to the disk, which is the first's.
 #   straddle-disk-work          does all of it, and keeps the database
 #   straddle-disk-work check    reads the database that was kept
 set -euo pipefail
-FILES=8 FUNCTIONS=40 ROWS=200000
+FILES=8 FUNCTIONS=40 PARTS=8 ROWS=200000
 work=/root/work db=/root/orders.db
 TIMEFORMAT=%R
 
@@ -23,11 +23,17 @@ for file in $(seq $FILES); do
 done
 printf 'all: %s\n%%.o: %%.c\n\tgcc -O2 -c $<\n' "$(seq -s ' ' -f '%.0f.o' $FILES)" > Makefile
 
-one=$( { time taskset -c 0 make -s; } 2>&1 )
-before=$(cat ./*.o | sha256sum); rm ./*.o; sync
-both=$( { time make -s -j2; } 2>&1 )
-[ "$(cat ./*.o | sha256sum)" = "$before" ] || { echo "the objects differ"; exit 1; }
-echo "compiled $FILES files in $one s with one processor and in $both s with two: the same objects"
+took=$( { time taskset -c 0 make -s; } 2>&1 )
+echo "compiled $FILES files in $took s"
+
+# The compiler's own program, cut in parts, is what there is to compress.
+split -n $PARTS "$(gcc -print-prog-name=cc1)" part. && sync
+compress() { printf '%s\n' part.?? | xargs -P "$1" -I{} sh -c 'gzip -9 -n < {} > {}.gz'; }
+one=$( { time taskset -c 0 bash -c "$(declare -f compress); compress 1"; } 2>&1 )
+before=$(cat part.*.gz | sha256sum); rm part.*.gz; sync
+both=$( { time compress 2; } 2>&1 )
+[ "$(cat part.*.gz | sha256sum)" = "$before" ] || { echo "the compressed files differ"; exit 1; }
+echo "compressed $(du -ch part.?? | tail -1 | cut -f1) in $one s with one processor and in $both s with two: the same files"
 
 rm -f "$db"
 took=$( { time taskset -c 1 sqlite3 "$db" "create table orders (id integer primary key, what text);

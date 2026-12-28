@@ -74,7 +74,7 @@ Run `cargo test`, and `scripts/test-linux` for the kernel-enforced memory (needs
 - A program with a thread on each CPU finds the right number of primes, and its shared counters lose nothing.
 - When the second VMM is killed, the machine ends within a second and says why.
 
-The guest has a serial console and an initramfs; it has no disk or network, because virtax's devices reach its memory without the protocol seeing it.
+In this check the guest has a serial console and an initramfs. With `vx` it can have a disk as well: see [A disk](#a-disk).
 
 ## On two real servers
 
@@ -96,6 +96,15 @@ vx machine create "$DISK" --kind efi --cpus 2 --memory 1G --on one --label strad
 ```
 
 Both, because `--on` holds for the first start only: the cluster may start the machine again on the other one. The worker the machine is on asks the other, over virtax's own calls between workers, to run its side. The control node, the API and `vx` are virtax's own, unchanged. The machine gets a shell on its console; it does not see the disk that `vx` wants it to have.
+
+### A disk
+
+`scripts/make-disk`, on worker `one`, makes a file that holds Debian 13 with a compiler and SQLite. A machine whose second label is `--label straddle.disk=debian` boots from it. The file is on that one server; it is not one of virtax's own replicated disks, so such a machine can start on worker `one` only.
+
+The first server's VMM serves the disk and touches the guest's memory as the first CPU does, so pages the second server holds come over first. An interrupt of the disk for the second CPU is sent to its server. On 28 December, with `straddle-disk-work`:
+
+- The first CPU compiled 8 C files in 5.7 seconds. The second CPU, on the other server, wrote 200,000 rows to an SQLite database on the disk. After the machine was stopped and started, the database passed SQLite's integrity check and held the same rows.
+- **Two CPUs were slower than one at this kind of work.** Compressing 33 MB of files took 9.7 seconds on one CPU and 31.1 on both, with the same files as the result (one run, with a build running on the first server at the time). Starting programs and using files keeps both CPUs in the kernel, whose own pages then go back and forth. Work that stays in a program's own memory, such as counting primes, does gain.
 
 `vx machine get` says why when such a machine cannot start: `Waiting for: the cluster has no worker nobody, which straddle.with names`.
 
@@ -126,12 +135,13 @@ What this does not cover:
 ## Limits
 
 - Two servers, two CPUs, and up to 3 GiB of memory in one piece.
-- No disk and no network: virtax's devices reach the guest's memory without the protocol seeing it. The guest has a serial console and an initramfs.
+- No network. The disk is a file on the first server, not one of virtax's own.
+- Two CPUs are slower than one where both are busy in the kernel: see [A disk](#a-disk).
 - The machine cannot be paused, moved, saved or resized; the VMM refuses. `vx machine pause` itself reports no error, as it does not wait for the answer.
 - When the guest reboots, the machine stops. `vx machine start` starts it again.
 - Intel servers with `options kvm_intel eptad=0`. The VMM refuses to run a side anywhere else.
 - `vx` shows the machine on the first worker only. virtax's placement knows of the second side only what is used of its server's memory at the time. That is the half it lends, less the pages the first server writes to just then, and what it borrows; each of the two is up to a quarter of the machine. So a server that is nearly full can be given another machine and run out.
-- The guest does not know that half of its memory is further away (NUMA), so it does not prefer the near half.
+- The guest is told which half of its memory is near each CPU (NUMA, through ACPI's SRAT), but the kernel's own data is still shared, and that is what costs.
 - It is an experiment. Other systems have spread one guest over several servers before: [GiantVM](https://github.com/GiantVM) is one, and TidalScale sold another.
 
 ## Licence
