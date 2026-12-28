@@ -17,13 +17,16 @@ limit "$rate"
 database=$(running database) client=$(running client)
 if [ -z "$database" ]; then
     sh=(--env POSTGRES_HOST_AUTH_METHOD=trust --command sh --command -c)
-    network=$(vx network create orders --json | field id)
+    network=$(vx network create --name orders --json | field id)
+    [ -n "$network" ] || exit 1
     database=$(make database postgres:17-alpine moves/database.sh "${sh[@]}" --cpus 4 --memory 6G --net "eth0=$network" --known-as eth0=db --on one)
     client=$(make client postgres:17-alpine moves/orders.sh "${sh[@]}" --memory 512M --net "eth0=$network" --on one)
+    [ -n "$database" ] && [ -n "$client" ] || exit 1
     sleep 60
 fi
 log="logs/postgres-$(date +%H%M%S)-$rate${fault:+-$fault}"
 echo "at most $rate between the servers"
+vx machine logs "$client" > "$log.before" 2>&1
 move "$database" "$log" "$fault" || exit 1
 sleep 5
 vx machine logs "$client" > "$log.orders" 2>&1

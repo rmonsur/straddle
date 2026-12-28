@@ -76,15 +76,26 @@ def show_writers(said, before):
     return bad + again + (not sum(checked.values()))
 
 
-def show_orders(said, kept):
+def answers(said):
+    return [float(m[1]) for line in said if (m := re.match(r"Time: ([\d.]+) ms", line))]
+
+
+def show_answers(when, took):
+    took = sorted(took) or [0.0]
+    print(f"    {when}: {len(took)} answers, median {took[len(took) // 2]:.1f} ms, "
+          f"99 % within {took[len(took) * 99 // 100]:.0f} ms, longest {took[-1]:.0f} ms")
+
+
+def show_orders(said, before, kept):
     """What the client was told is kept, against what the database has."""
     orders = [int(line) for line in said if line.isdigit()]
-    answers = [float(m[1]) for line in said if (m := re.match(r"Time: ([\d.]+) ms", line))]
-    lost = set(orders) - set(map(int, kept))
+    lost = set(orders) - {int(line) for line in kept if line.isdigit()}
     ended = sum("LOST" in line or "ERROR" in line for line in said)
-    print(f"  client: {len(orders)} orders confirmed, {len(lost)} of them lost, connection ended {ended} times; "
-          f"longest answer {max(answers, default=0):.0f} ms, median {sorted(answers)[len(answers) // 2]:.1f} ms")
-    return len(lost) + ended + (not orders)
+    print(f"  client: {len(orders)} orders confirmed, {len(lost)} of them lost, connection ended {ended} times")
+    earlier = answers(before)
+    show_answers("before the move", earlier)
+    show_answers("from its start on", answers(said)[len(earlier):])
+    return len(lost) + ended + (len(answers(said)) <= len(earlier))
 
 
 def main():
@@ -92,7 +103,7 @@ def main():
     show_rounds(source)
     called_off = show_end(source, target)
     if sys.argv[2:] == ["orders"]:
-        return show_orders(lines("orders"), lines("kept")) + called_off
+        return show_orders(lines("orders"), lines("before"), lines("kept")) + called_off
     return show_writers(lines("writers"), lines("before")) + called_off
 
 
