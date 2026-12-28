@@ -96,10 +96,12 @@ def take_writers(seen, line):
 
 
 def graph(rates):
+    """The bars, and the highest rate since the start: they are drawn against it,
+    also once it is out of sight, so that a machine slowed down looks slower."""
     # Two readings to a column: a column is some 0.4 s.
-    pairs = [sum(rates[at:at + 2]) / 2 for at in range(len(rates) % 2, len(rates), 2)][-WIDTH:]
+    pairs = [sum(rates[at:at + 2]) / 2 for at in range(len(rates) % 2, len(rates), 2)]
     top = max([*pairs, 1])
-    return "".join(BARS[max(round(rate / top * 8), 1 if rate else 0)] for rate in pairs), top
+    return "".join(BARS[max(round(rate / top * 8), 1 if rate else 0)] for rate in pairs[-WIDTH:]), top
 
 
 def boxes(at, what, client):

@@ -20,6 +20,7 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --all-targets -- -D warnings
       - run: cargo test
+      - run: python3 -m unittest discover moves
       - run: shellcheck -x -S warning $(git ls-files scripts | xargs grep -lE '^#!/bin/(ba)?sh')
   kernel:
     name: memory the kernel enforces, in a virtual machine

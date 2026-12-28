@@ -85,6 +85,7 @@ From two empty servers to both of these: [docs/setup.md](docs/setup.md). It take
 scripts/cluster stock && scripts/check-move 1gbit    # virtax as released: called off
 scripts/cluster ours  && scripts/check-move 1gbit    # finishes
 scripts/check-postgres 1gbit                         # a busy Postgres, with a client connected
+scripts/demo postgres                                # the same move, to watch
 scripts/check-move 1gbit cut                         # and with the network cut on the way
 scripts/check-vx                                     # one machine on two servers
 ```
