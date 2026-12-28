@@ -196,7 +196,7 @@ run_vx() {
     local words
     words=$(printf ' %q' "$@")
     # The key passes through SSH and is on no command line.
-    first run "umask 077; cat > .vx-key" < .cluster/.virtax-state/api-key
+    first run "umask 077; cat > .vx-key.\$\$ && mv .vx-key.\$\$ .vx-key" < .cluster/.virtax-state/api-key
     first run "VIRTAX_API=$(private dev) VIRTAX_API_KEY=\$(cat .vx-key) \$(ls bin/vx ~/.local/bin/vx 2>/dev/null | head -1)$words"
 }
 
