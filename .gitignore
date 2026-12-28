@@ -3,3 +3,4 @@ target/
 logs
 .cluster
 .known_hosts
+/.addresses/

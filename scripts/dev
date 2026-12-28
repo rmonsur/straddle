@@ -9,12 +9,13 @@ vm() { action=$1; shift; gcloud compute instances "$action" "$server" --project=
 options=$(ssh_options "$server")
 case "${1:-}" in
 up)
+    forget "$server"
     vm start
     at=$(public "$server")
     for _ in $(seq 30); do ssh $options "ubuntu@$at" true 2>/dev/null && exit 0; sleep 3; done
     echo "the server does not answer over SSH: has your own address changed?" >&2
     exit 1 ;;
-down) vm stop ;;
+down) forget "$server"; vm stop ;;
 status) vm describe --format='value(status,lastStartTimestamp)' ;;
 put) shift; scp -q $options "$@" "ubuntu@$(public "$server"):" ;;
 run) shift; ssh $options "ubuntu@$(public "$server")" "${@:-sudo bash -s}" ;;
