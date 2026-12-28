@@ -4,7 +4,7 @@
 until pg_isready -q -h db -U postgres; do sleep 1; done
 psql -q -h db -U postgres -c 'create table if not exists orders (id bigint primary key, at timestamptz default now())'
 psql -h db -U postgres -Atqc 'select coalesce(max(id), 0) + 1 from orders' > /tmp/next
-{ echo '\timing on'; seq "$(cat /tmp/next)" 100000000 | sed 's/.*/insert into orders (id) values (&) returning id;/'; } |
+{ printf '%s\n' '\timing on'; seq "$(cat /tmp/next)" 100000000 | sed 's/.*/insert into orders (id) values (&) returning id;/'; } |
     psql -h db -U postgres -At -v ON_ERROR_STOP=1 2>&1
 echo "LOST the connection ended"
 sleep infinity
