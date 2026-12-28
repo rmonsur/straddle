@@ -1,0 +1,20 @@
+#!/bin/bash
+# From your own computer: moves a machine to the other server, over 1 Gbit/s,
+# and shows it as it happens. The machine is there once its check has run.
+#
+#   scripts/demo postgres [TITLE]   the one of scripts/check-postgres
+#   scripts/demo writers [TITLE]    the one of scripts/check-move
+set -eu
+cd "$(dirname "$0")/.."
+. scripts/servers
+. moves/steps.sh
+case "${1:-}" in
+postgres) machine=$(running database) client=$(running client) title=${2:-A busy Postgres moves} ;;
+writers) machine=$(running mover) client=- title=${2:-Programs that rewrite 4 GiB without a pause move} ;;
+*) sed -n '5,6s/^# //p' "$0" >&2; exit 2 ;;
+esac
+[ -n "$machine" ] && [ -n "$client" ] || { echo "no such machine runs: run its check first" >&2; exit 1; }
+from=$(vx machine get "$machine" --json | field on)
+to=two; [ "$from" = one ] || to=one
+limit 1gbit
+exec python3 moves/watch.py "$machine" "$client" "$from" "$to" "$title"

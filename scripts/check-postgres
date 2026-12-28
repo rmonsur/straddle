@@ -5,7 +5,8 @@
 #
 #   scripts/check-postgres RATE [FAULT]      as for scripts/check-move
 #
-# The first time it makes both machines.
+# The first time it makes both machines. Four jobs rewrite 3 GB of tables;
+# with JOBS=2 TABLES=40 in front, two rewrite 1.9 GB.
 set -u
 cd "$(dirname "$0")/.." || exit 1
 . scripts/servers
@@ -16,7 +17,7 @@ mkdir -p logs
 limit "$rate"
 database=$(running database) client=$(running client)
 if [ -z "$database" ]; then
-    sh=(--env POSTGRES_HOST_AUTH_METHOD=trust --command sh --command -c)
+    sh=(--env POSTGRES_HOST_AUTH_METHOD=trust --env "JOBS=${JOBS:-4}" --env "TABLES=${TABLES:-64}" --command sh --command -c)
     network=$(vx network create --name orders --json | field id)
     [ -n "$network" ] || exit 1
     database=$(make database postgres:17-alpine moves/database.sh "${sh[@]}" --cpus 4 --memory 6G --net "eth0=$network" --known-as eth0=db --on one)

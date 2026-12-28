@@ -26,34 +26,37 @@ sequenceDiagram
     Note over one: the last page has gone: its memory is given back
 ```
 
-A machine with 6 GiB of memory, whose programs rewrite 4 GiB as fast as they can and check every page, moves over 1 Gbit/s:
+A Postgres in a machine with 6 GiB of memory rewrites 3 GB of tables without a pause. A client in a second machine, on the first server all the time, has one order after another confirmed over one connection. The database moves over 1 Gbit/s:
 
 | | virtax 0.1.23 | with late pages |
 |---|---|---|
-| The move | called off after 234 s | done after 85 s, and all memory there 37 s later |
+| The move | slowed to half its speed, then called off after 203 s | done after 84 s, and all memory there 28 s later |
+| Held still | | 0.14 s |
+| Longest the client waited for an answer | 0.39 s | 0.33 s, and 0.43 s on the way back |
+| The same with nothing moving | 0.56 s | 0.48 s |
+| Confirmed orders lost | 0 of 158,870 | 0 of 231,524, there and back |
+
+The hardest case is a machine whose four programs rewrite 4 GiB as fast as they can. They also check every page they wrote:
+
+| | virtax 0.1.23 | with late pages |
+|---|---|---|
+| The move | called off after 227 s | done after 84 s, and all memory there 38 s later |
 | Longest a program could not write | 0.3 s | 0.6 s |
-| While that lasts, the programs run at | a tenth of their speed for the last 70 s, and the machine has not moved | a tenth of their speed on average for the last 37 s |
-| Wrong pages | 0 of 200 GiB checked | 0 of 366 GiB checked, over four moves |
+| Wrong pages | 0 of 246 GiB checked | 0 of 449 GiB checked, over five moves |
 
-A busy Postgres moves the same way. It rewrites 1.9 GB of tables without a pause, while a client on the first server has one order after another confirmed over one connection:
+While the last pages come, those programs run at about a tenth of their speed. virtax slows them as much for the last minute, and then has not moved them.
 
-| | virtax 0.1.23 | with late pages |
-|---|---|---|
-| The move | done after 135 s, slowed to a half and then a quarter of its speed at the end | done after 85 s, and 57 s on the way back, never slowed |
-| Longest the client waited for an answer | 0.26 s | 0.39 s and 0.29 s; 0.38 s with nothing moving |
-| Orders confirmed / lost | 247,616 / 0 | 485,234 / 0 |
-
-A heavier one, whose tables outgrow its memory, is called off by virtax after 234 s and was moved by ours in 87 s. Its client waited up to 4.5 s for an answer, and up to 4.4 s before the move began. Moving it back was called off: its disk was then written faster than the pool took it.
-
-Then we broke things while the pages were still coming. The machine ran on each time, and no page was wrong:
+We broke things while the pages were still coming. The machine ran on each time, and no page was wrong:
 
 | | Longest a program could not write |
 |---|---|
 | The network between the servers cut for 10 s | 10.2 s |
-| The new server's worker started again | 2.1 s |
-| The old server's worker started again | 11.3 s |
+| The new server's worker started again | 2.0 s |
+| The old server's worker started again | 11.2 s |
 
-Measured on 28 December, on two Google Cloud `n2-standard-4` in one zone, by `scripts/check-move` and `scripts/check-postgres`. Only what the servers send each other is slowed to 1 Gbit/s, not the storage pool. Over 2.5 Gbit/s stock virtax moves this same machine by itself, in 62 s and held still for 39 ms. There is nothing to gain there, and our version leaves such moves as they are.
+**Where it gains little or nothing:** a machine that writes only a little faster than the network carries. virtax moves a Postgres that rewrites 1.9 GB of tables with two jobs by itself, in 165 s. Ours took 58 s one way and 160 s the other. Over 2.5 Gbit/s virtax moves the four programs by itself too, in 62 s.
+
+Measured on 28 December, on two Google Cloud `n2-standard-4` in one zone, by `scripts/check-postgres` and `scripts/check-move`. Only what the servers send each other is slowed to 1 Gbit/s, not the storage pool, and connections take turns on it, as they do on Ubuntu by default.
 
 **The price:** until the last page is there, the machine needs both servers, and losing either loses it. So this is off unless a worker's configuration says `move_late = true`, and is then used only where copying gets nowhere: a round leaves nearly as much as the one before it, or virtax would call the move off. A machine whose *disk* is written faster than the network carries is still called off, and runs on where it was.
 

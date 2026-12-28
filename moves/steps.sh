@@ -7,7 +7,8 @@ now() { date -u '+%Y-%m-%d %H:%M:%S'; }
 
 # limit RATE: what the servers may send each other, both ways. The pool is not
 # slowed: here the first server has it, but it stands for storage that has a
-# network of its own.
+# network of its own. On the slowed link connections take turns, as they do on
+# Ubuntu by default: a small answer does not wait behind all of a move.
 limit() {
     local rate=$1
     first run "$(slowed "$rate" "$(private dev2)")" & local one=$!
@@ -19,6 +20,7 @@ slowed() {
         sudo tc qdisc add dev ens4 root handle 1: htb default 10 &&
         sudo tc class add dev ens4 parent 1: classid 1:10 htb rate 10gbit quantum 60000 &&
         sudo tc class add dev ens4 parent 1: classid 1:20 htb rate $1 burst 256k quantum 60000 &&
+        sudo tc qdisc add dev ens4 parent 1:20 fq_codel &&
         sudo tc filter add dev ens4 parent 1: protocol ip prio 1 u32 match ip sport $pool_port 0xffff flowid 1:10 &&
         sudo tc filter add dev ens4 parent 1: protocol ip prio 1 u32 match ip dport $pool_port 0xffff flowid 1:10 &&
         sudo tc filter add dev ens4 parent 1: protocol ip prio 2 u32 match ip dst $2/32 flowid 1:20; }"

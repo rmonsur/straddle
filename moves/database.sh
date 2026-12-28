@@ -1,5 +1,5 @@
-# Runs in the machine that moves: Postgres, and two jobs that rewrite 40 tables
-# of 47 MiB, one after another, again and again. The load stays in memory, as
+# Runs in the machine that moves: Postgres, and JOBS jobs that rewrite TABLES
+# tables of 47 MiB, one after another, again and again. The load stays in memory, as
 # the move is measured and not a disk. For that no update takes long, since the
 # old rows it could still see are kept until it ends, and a table's pages are
 # half empty, so that a row's next version takes the place of its last but one.
@@ -17,6 +17,7 @@ rewrite() {
         echo "\\echo rewrote tables $1 to $2"
     done | psql -q -U postgres
 }
-fill 1 40
-rewrite 1 20 & rewrite 21 40 &
+each=$((TABLES / JOBS))
+fill 1 "$TABLES"
+for job in $(seq "$JOBS"); do rewrite $(((job - 1) * each + 1)) $((job * each)) & done
 wait
