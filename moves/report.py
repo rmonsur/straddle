@@ -50,6 +50,9 @@ def runs(said):
 def show_writers(said, before):
     bad = max((int(m[1]) for l in said if (m := re.search(r" bad (\d+)", l))), default=0)
     bad += sum("BAD" in line for line in said)
+    if not runs(before):
+        print("  the writers named no run before the move: whether the machine started again is not known")
+        return 1
     again = runs(said) != runs(before)
     if again:
         print("  THE MACHINE STARTED AGAIN: nothing it had in memory came along")
