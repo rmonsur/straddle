@@ -1,0 +1,41 @@
+# Moves that always finish
+
+virtax moves a running machine by copying its memory while it runs, round after round, and then holds it still for the last bit. A machine that writes faster than the network carries never gets to a last bit. virtax then calls the move off, and the machine stays where it was.
+
+With `move_late = true` in a worker's `[own]` table, such a machine is moved all the same. It is held still, its processors' state is sent, and it runs on the other server at once. The memory that is still missing follows, the pages it waits for first.
+
+This way of moving is known as post-copy, and QEMU has it. What is new here is that virtax can do it, and that it is built into virtax's own kernel module, which is what every machine's memory comes from.
+
+## When it is used
+
+Only where virtax would have called the move off, or where the rounds are getting nowhere: one left at least nine tenths of what the one before it left, and that takes over a second to carry. Every other move goes as before.
+
+## What happens to a page
+
+1. The worker the machine leaves names every page that was written since it was last sent.
+2. The other worker tells its host module that these pages are **late**, before the machine runs there. What an earlier round left in them may not be seen by anyone.
+3. The machine runs. When it touches a late page, the module puts the processor that did to sleep, and tells the worker which page is waited for. The machine's disks and network cards wait in the same way.
+4. The worker asks for that page and the 64 KiB around it. When it comes, the module lays it, and the processor goes on.
+5. Meanwhile four calls fetch everything else. They go on from where the machine waited last, so a program that goes through its memory soon finds the pages there already.
+
+The module lays a page only if it is still late, so a page that comes twice never overwrites what the machine wrote since. After marking, the worker compares how many pages the module waits for with how many it named, and refuses the machine if any are missing.
+
+## When something breaks
+
+- **The network is cut:** the machine waits when it touches a missing page, and goes on when the network is back.
+- **Either worker is started again:** the machine runs on. Both workers keep a note of the unfinished move, and go on with it.
+- **Either server is lost before the last page came:** the machine is lost, since its memory is on both. This is the price of moving this way, and why it is used only where a move would otherwise not happen. A capture, a hibernation and another move of the machine wait until all of its memory is there.
+
+## Try it
+
+`scripts/check-move 1gbit` slows the network between the two servers to 1 Gbit/s and moves a machine that rewrites 4 GiB as fast as it can. The programs in it check every page they wrote, and the check fails if one is wrong or if the machine started again. Add `cut`, `restart-target` or `restart-source` to break something on the way.
+
+## Where it is
+
+In [virtax-straddle](https://github.com/rmonsur/virtax-straddle):
+
+- `worker/kernel/zig/Late.zig`, `coming.zig`: late pages in the host module
+- `worker/bin/src/work/late/rule.rs`: when a move ends this way
+- `worker/bin/src/work/late/owing.rs`: the worker the machine left, which answers for its pages
+- `worker/bin/src/work/late/pulling.rs`, `pulling/rest.rs`: the worker it runs on, and the order it asks in
+- `worker/bin/src/work/late/restarted.rs`: going on after a worker started again
