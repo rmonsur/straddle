@@ -1,0 +1,35 @@
+#!/bin/bash
+# From your own computer: moves a machine that writes its memory as fast as it
+# can to the other server, over a connection as slow as asked, and says how the
+# move went and whether every page arrived as it was.
+#
+#   scripts/check-move RATE [FAULT]
+#
+# RATE is such as 1gbit, 2500mbit, or `off` for no limit. FAULT happens while
+# pages still come: cut (the workers cannot reach each other for 10 s),
+# restart-target or restart-source (that server's worker starts again).
+#
+# Needs `scripts/cluster up` and then `ours`, or `stock` to see what virtax does
+# by itself. PROCS writers of MIB MiB each; what they said is in logs/.
+set -u
+cd "$(dirname "$0")/.." || exit 1
+. scripts/servers
+. moves/steps.sh
+rate=${1:?a rate, such as 1gbit, or off} fault=${2:-}
+procs=${PROCS:-4} mib=${MIB:-1024} memory=${MEMORY:-6G}
+mkdir -p logs
+limit "$rate"
+machine=$(running mover)
+if [ -z "$machine" ]; then
+    disk=${DISK:?a disk made with: scripts/cluster vx disk from-image python:3-alpine}
+    machine=$(vx machine create "$disk" --name mover --cpus "$procs" --memory "$memory" --json \
+        --env "PROCS=$procs" --env "MIB=$mib" --command python3 --command -c --command "$(cat moves/writer.py)" | field id)
+    sleep 15
+fi
+echo "at most $rate between the servers"
+log="logs/move-$(date +%H%M%S)-$rate${fault:+-$fault}"
+move "$machine" "$log" "$fault"
+# The writers go on a little, so that they check what came last.
+sleep 5
+vx machine logs "$machine" > "$log.writers" 2>&1
+python3 moves/report.py "$log"

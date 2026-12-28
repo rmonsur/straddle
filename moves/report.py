@@ -1,0 +1,72 @@
+"""Says how one move went, from what `scripts/check-move` gathered."""
+import re
+import sys
+
+MIB = 1 << 20
+
+
+def lines(kind):
+    with open(f"{sys.argv[1]}.{kind}", errors="replace") as text:
+        return text.read().splitlines()
+
+
+def fields(line):
+    return dict(re.findall(r'(\w+)="?([^ "]+)"?', line))
+
+
+def show_rounds(source):
+    for line in source:
+        if "a round of the move went" in line:
+            f = fields(line)
+            print(f"  round {f['round']}: {int(f['sent_bytes']) // MIB} MiB in {int(f['ms']) / 1000:.1f} s "
+                  f"at {f['mb_per_s']} MB/s, share {float(f['share']):.2f}, left {int(f['left_bytes']) // MIB} MiB")
+
+
+def show_end(source, target):
+    held = [fields(l) for l in source if "the move's switch, step by step" in l]
+    for f in held:
+        print(f"  held still {int(f['held_us']) / 1000:.0f} ms")
+    for line in source:
+        if "called off" in line:
+            print("  CALLED OFF:", line.split("called off: ", 1)[-1][:300])
+    late = [fields(l) for l in target if "every page of the moved machine is here" in l]
+    for f in late:
+        print(f"  ran there while {int(f['bytes']) // MIB} MiB followed in {int(f['took_ms']) / 1000:.1f} s at {f['mb_per_s']} MB/s; "
+              f"waited for {f['waited_for']} times: median {int(f['wait_us_median']) / 1000:.1f} ms, "
+              f"99 % {int(f['wait_us_99']) / 1000:.1f} ms, most {int(f['wait_us_most']) / 1000:.1f} ms; asked again {f['asked_again']}")
+    for line in target:
+        if re.search(r"pages still to come are|are lost", line):
+            print("  ", line[:300])
+
+
+def show_writers(said):
+    bad = sum("BAD" in line for line in said)
+    longest = max((int(m[1]) for l in said if (m := re.search(r"longest (\d+) ms", l))), default=0)
+    checked = {m[1]: int(m[2]) for l in said if (m := re.search(r"writer (\d+) .*checked (\d+) GiB", l))}
+    slowest = min((int(m[1]) for l in said if (m := re.search(r" (\d+) MB/s", l))), default=0)
+    print(f"  writers: {sum(checked.values())} GiB checked, {bad} spoiled blocks; "
+          f"slowest second {slowest} MB/s, longest without a write {longest} ms")
+    return bad
+
+
+def show_orders(said, kept):
+    """What the client was told is kept, against what the database has."""
+    orders = [int(line) for line in said if line.isdigit()]
+    answers = [float(m[1]) for line in said if (m := re.match(r"Time: ([\d.]+) ms", line))]
+    lost = set(orders) - set(map(int, kept))
+    ended = sum("LOST" in line or "ERROR" in line for line in said)
+    print(f"  client: {len(orders)} orders confirmed, {len(lost)} of them lost, connection ended {ended} times; "
+          f"longest answer {max(answers, default=0):.0f} ms, median {sorted(answers)[len(answers) // 2]:.1f} ms")
+    return len(lost) + ended + (not orders)
+
+
+def main():
+    source, target = lines("source"), lines("target")
+    show_rounds(source)
+    show_end(source, target)
+    if sys.argv[2:] == ["orders"]:
+        return show_orders(lines("orders"), lines("kept"))
+    return show_writers(lines("writers"))
+
+
+sys.exit(1 if main() else 0)
