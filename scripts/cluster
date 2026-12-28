@@ -27,6 +27,7 @@ subsystem=nqn.2026-12.straddle:pool
 host_one=nqn.2026-12.straddle:one host_two=nqn.2026-12.straddle:two
 # Every node needs an address of its own; only the first server uses this one.
 worker_at=10.128.0.250
+machines_port=6082
 
 make_file() {
     mkdir -p .cluster/bin && chmod 700 .cluster
@@ -91,6 +92,7 @@ installer() { (cd .cluster && PATH="$PWD/bin:$PATH" virtax-install "$@"); }
 # server sends what is for the first one's extra address to its own address, and
 # the first hands it on: at the same port for a machine on two servers, and 200
 # below for virtax's, as the control node has those.
+rule() { echo "sudo iptables -t nat -C $1 $2 2>/dev/null || sudo iptables -t nat -A $1 $2"; }
 way_to_worker() {
     local dev_at rule="iptables -t nat"
     dev_at=$(private dev)
@@ -109,6 +111,11 @@ way_to_worker() {
 7402 7202
 7403 7203
 PORTS
+    # What machines on the two servers say to each other, in UDP: each server
+    # sees it come from, and go to, the address it knows the other by.
+    second run "$(rule OUTPUT "-d $worker_at -p udp --dport $machines_port -j DNAT --to-destination $dev_at")
+        $(rule INPUT "-s $dev_at -p udp --dport $machines_port -j SNAT --to-source $worker_at")"
+    first run "$(rule POSTROUTING "-s $worker_at -d $(private dev2) -p udp --dport $machines_port -j SNAT --to-source $dev_at")"
 }
 
 pool() {
