@@ -11,6 +11,21 @@ Everything here was built during the virtax holiday hackathon, on top of virtax 
 
 virtax copies a machine's memory while it runs, and calls the move off when the machine writes faster than the network carries. [Its documentation](https://docs.virtax.dev/internals/machines-and-points#move) says so. We let the machine run on the other server before all of its memory is there. The pages it touches come first, the rest right after.
 
+```mermaid
+sequenceDiagram
+    participant one as Server one
+    participant two as Server two
+    Note over one: the machine runs here
+    one->>two: its memory, in rounds, while it runs
+    Note over one,two: it writes faster than the rounds carry:<br/>virtax calls the move off here
+    one->>two: its processors' state, and a list of the pages still to come
+    Note over two: the machine runs here
+    two->>one: it touched page 7
+    one->>two: page 7, at once
+    one->>two: all other pages, the likely ones first
+    Note over one: the last page has gone: its memory is given back
+```
+
 A machine with 6 GiB of memory, whose programs rewrite 4 GiB as fast as they can and check every page, moves over 1 Gbit/s:
 
 | | virtax 0.1.23 | with late pages |

@@ -86,16 +86,23 @@ def show_answers(when, took):
           f"99 % within {took[len(took) * 99 // 100]:.0f} ms, longest {took[-1]:.0f} ms")
 
 
-def show_orders(said, before, kept):
+def show_orders(said, before, moved, kept):
     """What the client was told is kept, against what the database has."""
     orders = [int(line) for line in said if line.isdigit()]
     lost = set(orders) - {int(line) for line in kept if line.isdigit()}
     ended = sum("LOST" in line or "ERROR" in line for line in said)
     print(f"  client: {len(orders)} orders confirmed, {len(lost)} of them lost, connection ended {ended} times")
+    before = before[:-1]  # The last line may have been read half written.
     earlier = answers(before)
+    if said[:len(before)] != before:
+        print("  the client's answers are not all here")
+        return 1
     show_answers("before the move", earlier)
     show_answers("from its start on", answers(said)[len(earlier):])
-    return len(lost) + ended + (len(answers(said)) <= len(earlier))
+    # An answer that never comes is in no list: some must come once it has moved.
+    since = len(answers(said)) - len(answers(moved))
+    print(f"    in the 5 s after it had moved: {since} answers")
+    return len(lost) + ended + (since <= 0)
 
 
 def main():
@@ -103,7 +110,7 @@ def main():
     show_rounds(source)
     called_off = show_end(source, target)
     if sys.argv[2:] == ["orders"]:
-        return show_orders(lines("orders"), lines("before"), lines("kept")) + called_off
+        return show_orders(lines("orders"), lines("before"), lines("moved"), lines("kept")) + called_off
     return show_writers(lines("writers"), lines("before")) + called_off
 
 
