@@ -15,7 +15,7 @@ up)
     for _ in $(seq 30); do ssh $options "ubuntu@$at" true 2>/dev/null && exit 0; sleep 3; done
     echo "the server does not answer over SSH: has your own address changed?" >&2
     exit 1 ;;
-down) forget "$server"; vm stop ;;
+down) forget "$server"; vm stop; forget "$server" ;;
 status) vm describe --format='value(status,lastStartTimestamp)' ;;
 put) shift; scp -q $options "$@" "ubuntu@$(public "$server"):" ;;
 run) shift; ssh $options "ubuntu@$(public "$server")" "${@:-sudo bash -s}" ;;

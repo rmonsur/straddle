@@ -13,10 +13,14 @@ public() { known "$1" public 'accessConfigs[0].natIP'; }
 private() { known "$1" private networkIP; }
 
 # known SERVER KIND FIELD: asks for an address once, and remembers it until the
-# server is started or stopped (`forget`), since only that changes it.
+# server is started or stopped (`forget`), since only that changes it, or for an
+# hour. Someone else may get the address of a stopped server, so one is only
+# remembered for a server whose key we know: SSH then refuses any other.
 known() {
     local file=".addresses/$1.$2" at
-    [ -s "$file" ] && { cat "$file"; return; }
+    if [ -n "$(find "$file" -mmin -60 2>/dev/null)" ] && grep -q "^$1 " .known_hosts 2>/dev/null; then
+        cat "$file"; return
+    fi
     at=$(address "$1" "$3") && [ -n "$at" ] || return 1
     mkdir -p .addresses && echo "$at" > "$file.$$" && mv "$file.$$" "$file"
     echo "$at"
