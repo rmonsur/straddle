@@ -21,8 +21,8 @@ releases=https://storage.googleapis.com/virtax-releases
 # that our worker does not know, and the worker then does nothing.
 release=0.1.23
 pool_port=7100 pool_size=200G
-# `debug` builds quicker than `release`.
-worker_build=${STRADDLE_WORKER_BUILD:-release}
+# The directory of ~/build on the first server whose worker and vmm are ours.
+our_build=${STRADDLE_BUILD:-release}
 subsystem=nqn.2026-12.straddle:pool
 host_one=nqn.2026-12.straddle:one host_two=nqn.2026-12.straddle:two
 # Every node needs an address of its own; only the first server uses this one.
@@ -169,8 +169,8 @@ place() {
 }
 
 ours() {
-    first run 'mkdir -p ours/straddle && strip -o ours/virtax-worker build/'"$worker_build"'/virtax-worker &&
-        strip -o ours/virtax-vmm build/release/virtax-vmm && cp module/virtax_host.ko ours/ &&
+    first run 'mkdir -p ours/straddle && strip -o ours/virtax-worker build/'"$our_build"'/virtax-worker &&
+        strip -o ours/virtax-vmm build/'"$our_build"'/virtax-vmm && cp module/virtax_host.ko ours/ &&
         cp kernel/bzImage initramfs ours/straddle/ && tar -czf - ours' | second run 'tar -xzf -'
     # shellcheck disable=SC2016
     place ours 'insmod ours/virtax_host.ko' '/^move_late/d; s/^\[own\]$/&\nmove_late = true/' '
