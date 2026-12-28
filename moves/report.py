@@ -36,10 +36,19 @@ def show_end(source, target):
         print(f"  ran there while {int(f['bytes']) // MIB} MiB followed in {int(f['took_ms']) / 1000:.1f} s at {f['mb_per_s']} MB/s; "
               f"waited for {f['waited_for']} times: median {int(f['wait_us_median']) / 1000:.1f} ms, "
               f"99 % {int(f['wait_us_99']) / 1000:.1f} ms, most {int(f['wait_us_most']) / 1000:.1f} ms; asked again {f['asked_again']}")
+    again = sum("pages still to come are asked for again" in line for line in target)
+    if again:
+        print(f"  calls that failed and were made again: {again}")
     for line in target:
-        if re.search(r"pages still to come are|are lost", line):
+        if "are lost" in line:
             print("  ", line[:300])
     return called_off
+
+
+def at(line):
+    """When a writer said this, in seconds."""
+    found = re.match(r"(\d+\.\d+) run", line)
+    return float(found[1]) if found else 0.0
 
 
 def runs(said):
@@ -56,9 +65,12 @@ def show_writers(said, before):
     again = runs(said) != runs(before)
     if again:
         print("  THE MACHINE STARTED AGAIN: nothing it had in memory came along")
-    longest = max((int(m[1]) for l in said if (m := re.search(r"longest (\d+) ms", l))), default=0)
+    # What a machine says goes back to its start: this move is what came since.
+    told = max(map(at, before), default=0.0)
+    since = [line for line in said if at(line) > told]
+    longest = max((int(m[1]) for l in since if (m := re.search(r"longest (\d+) ms", l))), default=0)
     checked = {m[1]: int(m[2]) for l in said if (m := re.search(r"writer (\d+) .*checked (\d+) GiB", l))}
-    slowest = min((int(m[1]) for l in said if (m := re.search(r" (\d+) MB/s", l))), default=0)
+    slowest = min((int(m[1]) for l in since if (m := re.search(r" (\d+) MB/s", l))), default=0)
     print(f"  writers: {sum(checked.values())} GiB checked, {bad} spoiled blocks; "
           f"slowest second {slowest} MB/s, longest without a write {longest} ms")
     return bad + again + (not sum(checked.values()))
