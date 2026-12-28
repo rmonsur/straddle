@@ -146,8 +146,12 @@ POOL
 # There is no uninstaller. This forgets the cluster and every disk in it.
 wipe() {
     for server in first second; do
-        $server run 'sudo systemctl stop virtax-worker virtax-storage virtax-control virtax-console 2>/dev/null
+        $server run 'for unit in virtax-worker virtax-storage virtax-control virtax-console; do
+                sudo systemctl disable --now $unit 2>/dev/null; sudo systemctl reset-failed $unit 2>/dev/null
+            done
             sudo pkill -f "^/usr/local/bin/virtax-vmm "
+            # The installer only replaces the released module, not ours.
+            sudo rmmod virtax_host 2>/dev/null; sudo modprobe virtax_host
             sudo rm -rf /var/lib/virtax /etc/virtax'
     done
     first run "sudo sh -c 'n=/sys/kernel/config/nvmet/subsystems/$subsystem/namespaces/1
