@@ -34,7 +34,7 @@ gcloud compute firewall-rules create ssh-from-home --network=straddle \
 gcloud compute firewall-rules create straddle-peers --network=straddle \
     --allow=tcp:7000-7403,udp:6082 --source-tags=straddle-peer --target-tags=straddle-peer
 
-for server in dev:100GB dev2:30GB; do
+for server in dev:100GB dev2:60GB; do
     gcloud compute instances create "${server%:*}" --zone="$STRADDLE_ZONE" \
         --machine-type=n2-standard-4 --enable-nested-virtualization --can-ip-forward \
         --image-family=ubuntu-2604-lts-amd64 --image-project=ubuntu-os-cloud --boot-disk-size="${server#*:}" \
