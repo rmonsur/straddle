@@ -27,10 +27,33 @@ The module lays a page only if it is still late, so a page that comes twice neve
 - **The network is cut:** the machine waits when it touches a missing page, and goes on when the network is back.
 - **Either worker is started again:** the machine runs on. Both workers keep a note of the unfinished move, and go on with it.
 - **Either server is lost before the last page came:** the machine is lost, since its memory is on both. This is the price of moving this way, and why it is used only where a move would otherwise not happen. A capture, a hibernation and another move of the machine wait until all of its memory is there.
+- **The pages are lost for good:** the machine cannot go on, but it can be stopped as any other, and started again from its disk. An old server that was started again answers that it no longer has the pages.
+
+## Taking a server out of service
+
+This is where such a machine hurts most. `vx node drain` moves every machine off a server, so that it can be switched off, and virtax tries again for as long as a machine does not move. One that is too busy to move holds the whole server up.
+
+With the four programs that rewrite 4 GiB, over 1 Gbit/s:
+
+| | virtax 0.1.23 | with late pages |
+|---|---|---|
+| Drained | not after 2 h 18 min, when we stopped it: 37 moves of about 220 s each, all called off | after 86 s to 88 s |
+| Every page on the other server | | 38 s to 42 s after that |
+
+**virtax says "drained" too early here.** It does so as soon as no machine runs on the server, and does not know that one may still need pages from it. We started the server again at that moment, and the machine was lost.
+
+So a server that is shut down or started again in the normal way now waits until the last page has gone, 15 minutes at most: `installer/node/systemd/virtax-worker.service.d/late.conf` in the fork. With it, the server waited 42 s, then started again by itself. The machine ran on, and no page was wrong. Two limits remain:
+
+- It does not help when the power is cut, or the server is switched off by force. Wait for `every page of the moved machine is here` in the log of the other server's worker first.
+- `scripts/cluster ours` puts the file in place. virtax's own installer does not.
+
+The proper place for this is virtax's control node, which would call the server drained only once the last page has gone. That changes the rules that all nodes of a cluster agree on, and a cluster with new rules cannot go back to a released virtax. We left that to virtax.
 
 ## Try it
 
 `scripts/check-move 1gbit` slows the network between the two servers to 1 Gbit/s and moves a machine that rewrites 4 GiB as fast as it can. The programs in it check every page they wrote, and the check fails if one is wrong or if the machine started again. Add `cut`, `restart-target` or `restart-source` to break something on the way.
+
+`scripts/check-drain 1gbit` then takes the server that this machine runs on out of service, and puts it back. With `reboot` it starts the server again as soon as virtax calls it drained. The machine must be on the second server for that.
 
 ## Where it is
 
@@ -41,3 +64,4 @@ In [virtax-straddle](https://github.com/rmonsur/virtax-straddle):
 - `worker/bin/src/work/late/owing.rs`: the worker the machine left, which answers for its pages
 - `worker/bin/src/work/late/pulling.rs`, `pulling/rest.rs`: the worker it runs on, and the order it asks in
 - `worker/bin/src/work/late/restarted.rs`: going on after a worker started again
+- `installer/node/systemd/virtax-worker.service.d/late.conf`: a server that is switched off waits for its last pages

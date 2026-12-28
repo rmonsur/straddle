@@ -101,7 +101,7 @@ scripts/cluster vx machine list
 
 For the console, log in to `dev` (`ssh -t`, with the key from `.cloud`) and run `vx machine console MACHINE` there, with `VIRTAX_API` set to the private address of `dev` and `VIRTAX_API_KEY` to what is in `~/.vx-key`.
 
-After a server was stopped and started, the shared disk and the extra address of `dev` are gone. Bring them back, then virtax:
+After a server was stopped and started, the shared disk, the extra address of `dev` and our host module are gone. Bring them back, then virtax:
 
 ```bash
 scripts/cluster pool

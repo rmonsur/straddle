@@ -50,6 +50,8 @@ The hardest case is a machine whose four programs rewrite 4 GiB as fast as they 
 
 While the last pages come, those programs run at about a tenth of their speed. virtax slows them as much for the last minute, and then has not moved them.
 
+**What it is for:** taking a server out of service. `vx node drain` moves every machine away first, and tries again until all have moved. With this machine on it, virtax 0.1.23 had not drained the server after 2 h 18 min and 37 moves, all called off. With late pages it was drained after 88 s, and could be switched off about 40 s later.
+
 We broke things while the pages were still coming. The machine ran on each time, and no page was wrong:
 
 | | Longest a program could not write |
@@ -62,7 +64,9 @@ We broke things while the pages were still coming. The machine ran on each time,
 
 Measured on 28 December, on two Google Cloud `n2-standard-4` in one zone, by `scripts/check-postgres` and `scripts/check-move`. Only what the servers send each other is slowed to 1 Gbit/s, not the storage pool, and connections take turns on it, as they do on Ubuntu by default.
 
-**The price:** until the last page is there, the machine needs both servers, and losing either loses it. So this is off unless a worker's configuration says `move_late = true`, and is then used only where copying gets nowhere: a round leaves nearly as much as the one before it, or virtax would call the move off. A machine whose *disk* is written faster than the network carries is still called off, and runs on where it was.
+**The price:** until the last page is there, the machine needs both servers, and losing either loses it. virtax calls a server drained before that, so a normal shutdown now waits for the last page; [a cut in its power does not](docs/moves.md#taking-a-server-out-of-service).
+
+So this is off unless a worker's configuration says `move_late = true`, and is then used only where copying gets nowhere: a round leaves nearly as much as the one before it, or virtax would call the move off. A machine whose *disk* is written faster than the network carries is still called off, and runs on where it was.
 
 How it works, and what happens when something breaks: [docs/moves.md](docs/moves.md).
 
@@ -91,6 +95,7 @@ scripts/cluster ours  && scripts/check-move 1gbit    # finishes
 scripts/check-postgres 1gbit                         # a busy Postgres, with a client connected
 scripts/demo postgres                                # the same move, to watch
 scripts/check-move 1gbit cut                         # and with the network cut on the way
+scripts/check-drain 1gbit                            # its server taken out of service
 scripts/check-vx                                     # one machine on two servers
 ```
 

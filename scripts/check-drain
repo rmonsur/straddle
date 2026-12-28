@@ -1,0 +1,63 @@
+#!/bin/bash
+# From your own computer: takes the server that the machine of
+# `scripts/check-move` runs on out of service with `vx node drain`, as one does
+# before switching it off, and says when virtax calls it drained, and whether
+# it still held memory of the machine then. It puts the server back after.
+#
+#   scripts/check-drain RATE [reboot]
+#
+# RATE as for scripts/check-move. With `reboot` the server is started again the
+# moment virtax calls it drained; that must be the second one, since the first
+# has the control node. It gives up after GIVE_UP seconds (600): virtax itself
+# tries again for as long as it takes.
+set -u
+cd "$(dirname "$0")/.." || exit 1
+. scripts/servers
+. moves/steps.sh
+rate=${1:?a rate, such as 1gbit, or off} then=${2:-} patience=${GIVE_UP:-600}
+mkdir -p logs
+limit "$rate"
+machine=$(running mover)
+[ -n "$machine" ] || { echo "no such machine runs: run scripts/check-move first" >&2; exit 1; }
+node=$(vx machine get "$machine" --json | field on)
+[ "$node" = one ] && source=first target=second || { source=second target=first; }
+[ -z "$then" ] || [ "$node" = two ] || { echo "it runs on the first server: move it to the second" >&2; exit 1; }
+log="logs/drain-$(date +%H%M%S)-$rate"
+# Not by `systemctl reboot`: there Ubuntu's own updates may hold a reboot back
+# for half a minute, in which the last pages could arrive by luck.
+# As there, nothing that starts meanwhile, such as SSH, may call it off.
+reboot='sudo systemctl start --no-block --job-mode=replace-irreversibly reboot.target'
+membership() { vx node get "$node" --json | field membership; }
+trap 'vx node undrain "$node" > /dev/null 2>&1' EXIT
+
+began=$(now) SECONDS=0 drained=
+echo "at most $rate between the servers; $machine runs on $node, which is drained"
+vx node drain "$node" > "$log.vx" 2>&1 || { cat "$log.vx"; exit 1; }
+while [ "$SECONDS" -lt "$patience" ]; do
+    [ "$(membership)" = drained ] && { drained=$SECONDS; break; }
+    sleep 1
+done
+if [ -z "$drained" ]; then
+    said "$source" > "$log.source"
+    echo "NOT DRAINED after $SECONDS s: moves called off: $(grep -c 'the move is called off' "$log.source")"
+    exit 1
+fi
+echo "virtax calls it drained after $drained s"
+[ -z "$then" ] || { echo "it starts again now"; "$source" run "$reboot" > /dev/null 2>&1; }
+
+# all_here: whether every page is on the other server, if some were to follow.
+all_here() {
+    said "$target" > "$log.target"
+    ! grep -q 'runs here before all' "$log.target" || grep -q 'every page of the moved machine is here' "$log.target"
+}
+until all_here; do
+    [ $((SECONDS - drained)) -lt 120 ] || { echo "FAIL: not every page came: $(vx machine get "$machine" --json | field phase)"; exit 1; }
+    sleep 2
+done
+echo "every page is on the other server $((SECONDS - drained)) s later"
+sleep 10
+vx machine logs "$machine" --tail 40 > "$log.writers" 2>&1
+[ "$(running mover)" = "$machine" ] || { echo "FAIL: the machine is lost"; exit 1; }
+bad=$(grep -oE 'bad [0-9]+' "$log.writers" | sort -u | paste -sd' ' -)
+[ "$bad" = "bad 0" ] || { echo "FAIL: pages are wrong: $bad"; exit 1; }
+echo "PASS: the machine runs on, no page wrong"

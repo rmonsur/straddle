@@ -159,6 +159,9 @@ wipe() {
     rm -rf .cluster/.virtax-state
 }
 
+# Has a server that is switched off wait for the pages it still owes.
+drop_in=/etc/systemd/system/virtax-worker.service.d/late.conf
+
 # On both servers, puts the worker and vmm of a directory there in place, with
 # the host module that LOAD loads and worker.toml as SET, a sed script, has it.
 place() {
@@ -182,13 +185,15 @@ place() {
 ours() {
     first run 'mkdir -p ours/straddle && strip -o ours/virtax-worker build/'"$our_build"'/virtax-worker &&
         strip -o ours/virtax-vmm build/'"$our_build"'/virtax-vmm && cp module/virtax_host.ko ours/ &&
-        cp kernel/bzImage initramfs ours/straddle/ && tar -czf - ours' | second run 'tar -xzf -'
+        cp kernel/bzImage initramfs ours/straddle/ &&
+        cp virtax-straddle/installer/node/systemd/virtax-worker.service.d/late.conf ours/ && tar -czf - ours' | second run 'tar -xzf -'
     # shellcheck disable=SC2016
     place ours 'insmod ours/virtax_host.ko' '/^move_late/d; s/^\[own\]$/&\nmove_late = true/' '
         kernel=$(systemctl show virtax-worker -p ExecStart --value | grep -oE -- "--kernel [^ ]+" | cut -d" " -f2)
         [ -f "$kernel" ] || { echo "the worker names no kernel"; exit 1; }
         install -d "$(dirname "$kernel")/straddle"
-        install -m 644 ours/straddle/* "$(dirname "$kernel")/straddle/"'
+        install -m 644 ours/straddle/* "$(dirname "$kernel")/straddle/"
+        install -D -m 644 ours/late.conf '"$drop_in"' && systemctl daemon-reload'
 }
 
 stock() {
@@ -196,7 +201,7 @@ stock() {
         curl -fsSL $releases/releases/$release/virtax-server-linux-x86_64.tar.gz |
         tar -xz --strip-components=2 ./bin/virtax-worker ./bin/virtax-vmm; }"
     first run "$fetch" && second run "$fetch"
-    place "stock-$release" 'modprobe virtax_host' '/^move_late/d'
+    place "stock-$release" 'modprobe virtax_host' '/^move_late/d' "rm -f $drop_in; systemctl daemon-reload"
 }
 
 run_vx() {
