@@ -1,5 +1,5 @@
 #!/bin/bash
-# From your own computer: moves a machine that runs Postgres and rewrites four big
+# From your own computer: moves a machine that runs Postgres and rewrites many
 # tables in it, while a client in another machine has one order after another
 # confirmed over one connection. Then every confirmed order must be there.
 #
