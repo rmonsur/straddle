@@ -110,7 +110,7 @@ The first server's VMM serves the disk and touches the guest's memory as the fir
 
 `scripts/cluster` makes such a cluster of two servers, from your own computer: `pool`, then `up`, which runs virtax's own installer, then `ours`, which puts our worker, VMM and guest in place of the release's. It pins virtax 0.1.23, the release the fork is merged with: our worker would do nothing in a cluster of a later one whose rules it does not know.
 
-`scripts/check-vx` goes through the life of such machines, three at a time. On 27 December, on the same two servers, everything passed, twice, the second time after both were restarted:
+`scripts/check-vx` goes through the life of such machines, all at the same time. Everything passed on 27 December, twice, and again on 28 December with the disk part added. The numbers are of the first day:
 
 - `nproc` is 2, and the prime count was 1.58 and 1.26 times as fast on both CPUs as on one.
 - One program filled 640 MiB and read it back right, more than the 512 MiB either server is home to. Writing took 42 seconds and reading 21.
