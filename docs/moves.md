@@ -10,6 +10,8 @@ This way of moving is known as post-copy, and QEMU has it. What is new here is t
 
 Only where virtax would have called the move off, or where the rounds are getting nowhere: one left at least nine tenths of what the one before it left, and that takes over a second to carry. Every other move goes as before.
 
+A machine that writes to its **disk** faster than the network carries is still called off, and runs on where it was. The new server must first have caught up with the disk, and that is virtax's own rule, which we did not change. We saw it on 28 December with a Postgres that wrote to its disk all the time, over 1 Gbit/s: the move was called off after 194 s, and no confirmed order was lost.
+
 ## What happens to a page
 
 1. The worker the machine leaves names every page that was written since it was last sent.
