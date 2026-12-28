@@ -1,0 +1,14 @@
+#!/bin/sh
+# The first program of a machine on two servers that has a disk: a shell on
+# the console. Leaving it ends the machine, with everything written.
+export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin HOME=/root TERM=linux
+mount -t tmpfs tmp /tmp
+mount -t tmpfs run /run
+hostname "$(cat /etc/hostname)"
+cd /root || exit 1
+echo "One machine on two servers: $(nproc) processors, $(awk '/MemTotal/ {print int($2 / 1024)}' /proc/meminfo) MiB, $(. /etc/os-release && echo "$PRETTY_NAME") on $(awk '$2 == "/" {d = $1} END {print d}' /proc/mounts). exit ends it."
+PS1='straddle# ' setsid -c sh -i < /dev/ttyS0 > /dev/ttyS0 2>&1
+sync
+mount -o remount,ro /
+echo o > /proc/sysrq-trigger
+sleep 5
