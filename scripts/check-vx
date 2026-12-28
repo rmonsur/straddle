@@ -8,20 +8,14 @@
 #   refuse  asks for machines that cannot be
 set -u
 cd "$(dirname "$0")/.."
-. ./.cloud
+. scripts/servers
 mkdir -p logs/vx
-address() {
-    gcloud compute instances describe "$1" --project="$STRADDLE_PROJECT" --zone="$STRADDLE_ZONE" \
-        --format="value(networkInterfaces[0].$2)"
-}
-one=$(address dev 'accessConfigs[0].natIP') two=$(address dev2 'accessConfigs[0].natIP')
-api=$(address dev networkIP)
+one=$(public dev) two=$(public dev2) api=$(private dev)
 # One connection to each server for the whole check.
 connections=$(mktemp -d)
 on() {
     local name=$1 at=$2; shift 2
-    ssh -n -i "$STRADDLE_KEY" -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile=.known_hosts -o HostKeyAlias="$name" -o LogLevel=ERROR \
-        -o ControlMaster=auto -o ControlPersist=60 -o ControlPath="$connections/%h" "ubuntu@$at" "$@"
+    ssh -n $(ssh_options "$name") -o ControlMaster=auto -o ControlPersist=60 -o ControlPath="$connections/%h" "ubuntu@$at" "$@"
 }
 first() { on dev "$one" "$@"; }
 second() { on dev2 "$two" "$@"; }

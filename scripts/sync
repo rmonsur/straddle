@@ -3,8 +3,8 @@
 # beside it like the ones here, without what is secret or was made.
 set -eu
 cd "$(dirname "$0")/.."
-. ./.cloud
-at=$(gcloud compute instances describe dev --project="$STRADDLE_PROJECT" --zone="$STRADDLE_ZONE" --format='value(networkInterfaces[0].accessConfigs[0].natIP)')
+. scripts/servers
+at=$(public dev)
 rsync -az --delete --exclude target --exclude .cloud --exclude .git --exclude .cluster --exclude .known_hosts --exclude logs \
-    -e "ssh -i $STRADDLE_KEY -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile=.known_hosts -o HostKeyAlias=dev -o LogLevel=ERROR" \
+    -e "ssh $(ssh_options dev)" \
     ../straddle ../virtax-straddle "ubuntu@$at:"

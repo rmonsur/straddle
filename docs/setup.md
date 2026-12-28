@@ -118,7 +118,7 @@ scripts/cluster ours
 
 ## Other servers
 
-- `scripts/dev`, `scripts/sync`, `scripts/cluster`, `scripts/two-servers` and `scripts/check-vx` ask `gcloud` for the servers' addresses. Replace those few lines.
+- `scripts/servers` alone asks `gcloud` for the servers' addresses, and `scripts/dev` starts and stops them. Replace those few lines.
 - `scripts/cluster` names the network interface `ens4`, and `10.128.0.250` as a second address for `dev`, because each of virtax's nodes wants its own and `dev` runs two. `dev2` reaches it through the first address, by `iptables` rules that `pool` sets on both; ports 7202 and 7203 are for that.
 - The servers reach each other at ports 7000 to 7403: 7100 is the shared disk, 7300 to 7399 are the machines on two servers, the rest is virtax's.
 

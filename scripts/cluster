@@ -14,7 +14,7 @@
 # The cluster's file and keys are in .cluster, which is not committed.
 set -eu
 cd "$(dirname "$0")/.."
-. ./.cloud
+. scripts/servers
 releases=https://storage.googleapis.com/virtax-releases
 # The release our virtax is merged with: a later one's cluster may follow rules
 # that our worker does not know, and the worker then does nothing.
@@ -26,14 +26,6 @@ subsystem=nqn.2026-12.straddle:pool
 host_one=nqn.2026-12.straddle:one host_two=nqn.2026-12.straddle:two
 # Every node needs an address of its own; only the first server uses this one.
 worker_at=10.128.0.250
-first() { STRADDLE_SERVER=dev scripts/dev "$@"; }
-second() { STRADDLE_SERVER=dev2 scripts/dev "$@"; }
-address() {
-    gcloud compute instances describe "$1" --project="$STRADDLE_PROJECT" --zone="$STRADDLE_ZONE" \
-        --format="value(networkInterfaces[0].$2)"
-}
-public() { address "$1" 'accessConfigs[0].natIP'; }
-private() { address "$1" networkIP; }
 
 make_file() {
     mkdir -p .cluster/bin && chmod 700 .cluster

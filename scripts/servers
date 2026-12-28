@@ -1,0 +1,23 @@
+# For the scripts that run on your own computer, from the repository's root:
+# `. scripts/servers`. How to reach the two servers, `dev` and `dev2`. To use
+# servers that are not Google's, change `address`, and `up`, `down` and
+# `status` in `scripts/dev`. Settings are in .cloud, which is not committed.
+. ./.cloud
+
+# address SERVER FIELD: one of its addresses, as Google calls it.
+address() {
+    gcloud compute instances describe "$1" --project="$STRADDLE_PROJECT" --zone="$STRADDLE_ZONE" \
+        --format="value(networkInterfaces[0].$2)"
+}
+public() { address "$1" 'accessConfigs[0].natIP'; }
+private() { address "$1" networkIP; }
+
+# Our key and nobody else's. A server's address changes when it stops, so its
+# own key is kept under its name.
+ssh_options() {
+    echo "-i $STRADDLE_KEY -o IdentitiesOnly=yes -o ConnectTimeout=5 -o StrictHostKeyChecking=accept-new" \
+        "-o UserKnownHostsFile=.known_hosts -o HostKeyAlias=$1 -o LogLevel=ERROR"
+}
+
+first() { STRADDLE_SERVER=dev scripts/dev "$@"; }
+second() { STRADDLE_SERVER=dev2 scripts/dev "$@"; }

@@ -1,23 +1,22 @@
 #!/bin/sh
 # A server of ours, `dev` or the one STRADDLE_SERVER names: `dev up`, `dev down`, `dev run COMMAND` (or a script
-# on standard input), `dev put FILE...`, `dev status`. Settings are in .cloud,
-# which is not committed.
+# on standard input), `dev put FILE...`, `dev status`.
 set -eu
 cd "$(dirname "$0")/.."
-. ./.cloud
-vm() { action=$1; shift; gcloud compute instances "$action" "${STRADDLE_SERVER:-dev}" --project="$STRADDLE_PROJECT" --zone="$STRADDLE_ZONE" "$@"; }
-address() { vm describe --format='value(networkInterfaces[0].accessConfigs[0].natIP)'; }
-options="-i $STRADDLE_KEY -o IdentitiesOnly=yes -o ConnectTimeout=5 -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile=.known_hosts -o HostKeyAlias=${STRADDLE_SERVER:-dev} -o LogLevel=ERROR"
+. scripts/servers
+server=${STRADDLE_SERVER:-dev}
+vm() { action=$1; shift; gcloud compute instances "$action" "$server" --project="$STRADDLE_PROJECT" --zone="$STRADDLE_ZONE" "$@"; }
+options=$(ssh_options "$server")
 case "${1:-}" in
 up)
     vm start
-    at=$(address)
+    at=$(public "$server")
     for _ in $(seq 30); do ssh $options "ubuntu@$at" true 2>/dev/null && exit 0; sleep 3; done
     echo "the server does not answer over SSH: has your own address changed?" >&2
     exit 1 ;;
 down) vm stop ;;
 status) vm describe --format='value(status,lastStartTimestamp)' ;;
-put) shift; scp -q $options "$@" "ubuntu@$(address):" ;;
-run) shift; ssh $options "ubuntu@$(address)" "${@:-sudo bash -s}" ;;
+put) shift; scp -q $options "$@" "ubuntu@$(public "$server"):" ;;
+run) shift; ssh $options "ubuntu@$(public "$server")" "${@:-sudo bash -s}" ;;
 *) echo "usage: dev up|down|status|put|run" >&2; exit 2 ;;
 esac
