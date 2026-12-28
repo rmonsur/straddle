@@ -1,0 +1,37 @@
+#!/bin/bash
+# In a machine on two servers with a disk: compiles the same C files with one
+# processor and with both, which must give the same objects, and has the second
+# server's processor write a database to the disk, which is the first's.
+#   straddle-disk-work          does all of it, and keeps the database
+#   straddle-disk-work check    reads the database that was kept
+set -euo pipefail
+FILES=8 FUNCTIONS=40 ROWS=200000
+work=/root/work db=/root/orders.db
+TIMEFORMAT=%R
+
+contents() { sqlite3 "$db" "pragma integrity_check; select count(*), sum(id), sum(length(what)) from orders;" | paste -sd' '; }
+if [ "${1:-}" = check ]; then
+    [ "$(contents)" = "$(cat "$db.said")" ] && echo "the database is as it was left: $(contents)"
+    exit
+fi
+
+rm -rf "$work" && mkdir -p "$work" && cd "$work"
+for file in $(seq $FILES); do
+    for n in $(seq $FUNCTIONS); do
+        echo "unsigned f${file}_$n(unsigned x) { unsigned s = $n; for (unsigned i = 0; i < x; i++) s += i * $n ^ x; return s; }"
+    done > "$file.c"
+done
+printf 'all: %s\n%%.o: %%.c\n\tgcc -O2 -c $<\n' "$(seq -s ' ' -f '%.0f.o' $FILES)" > Makefile
+
+one=$( { time taskset -c 0 make -s; } 2>&1 )
+before=$(cat ./*.o | sha256sum); rm ./*.o; sync
+both=$( { time make -s -j2; } 2>&1 )
+[ "$(cat ./*.o | sha256sum)" = "$before" ] || { echo "the objects differ"; exit 1; }
+echo "compiled $FILES files in $one s with one processor and in $both s with two: the same objects"
+
+rm -f "$db"
+took=$( { time taskset -c 1 sqlite3 "$db" "create table orders (id integer primary key, what text);
+    with recursive n(x) as (select 1 union all select x + 1 from n where x < $ROWS)
+    insert into orders select x, hex(randomblob(16)) from n;"; } 2>&1 )
+contents > "$db.said"; sync
+echo "the second processor wrote $ROWS orders to the disk in $took s: $(contents)"

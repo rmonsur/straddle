@@ -7,7 +7,7 @@ mount -t tmpfs run /run
 hostname "$(cat /etc/hostname)"
 cd /root || exit 1
 echo "One machine on two servers: $(nproc) processors, $(awk '/MemTotal/ {print int($2 / 1024)}' /proc/meminfo) MiB, $(. /etc/os-release && echo "$PRETTY_NAME") on $(awk '$2 == "/" {d = $1} END {print d}' /proc/mounts). exit ends it."
-PS1='straddle# ' setsid -c sh -i < /dev/ttyS0 > /dev/ttyS0 2>&1
+PS1='straddle# ' setsid -c bash --norc --noediting -i < /dev/ttyS0 > /dev/ttyS0 2>&1
 sync
 mount -o remount,ro /
 echo o > /proc/sysrq-trigger

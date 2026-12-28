@@ -11,6 +11,7 @@ command -v debootstrap > /dev/null || sudo apt-get install -y -q debootstrap
 sudo debootstrap --variant=minbase --include=gcc,libc6-dev,make,sqlite3,procps,util-linux,python3-minimal \
     stable "$root" https://deb.debian.org/debian
 sudo install -m 755 "$here/guest/disk-init" "$root/sbin/straddle-init"
+sudo install -m 755 "$here/guest/disk-work" "$root/usr/local/bin/straddle-disk-work"
 echo straddle | sudo tee "$root/etc/hostname" > /dev/null
 sudo install -d "$disks"
 sudo rm -f "$disks/$name"
