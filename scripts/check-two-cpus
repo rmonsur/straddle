@@ -6,7 +6,7 @@ here=$(dirname "$(realpath "$0")")
 # `sudo` makes HOME that of root; what is built lies beside this repository.
 HOME=$(realpath "$here/../..")
 export HOME
-cd "$HOME"
+cd "$HOME" || exit 1
 rounds=${1:-3}
 trouble='WARNING:|BUG:|detected stall|self-detected|Oops|Call Trace|soft lockup|unstable|general protection'
 failed=0

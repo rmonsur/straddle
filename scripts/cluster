@@ -5,8 +5,9 @@
 # `cluster pool`   the storage both workers share: a sparse file on the first server
 # `cluster check`  virtax-install's own dry run
 # `cluster up`     installs virtax's release with virtax-install
-# `cluster ours`   puts our worker, vmm and guest in place of the release's, and
-#                  ends the machines that run
+# `cluster ours`   puts our worker, vmm, host module and guest in place of the
+#                  release's, and ends the machines that run
+# `cluster stock`  puts the release's back, to measure them
 # `cluster vx ...` runs vx on the first server
 # `cluster down`   stops virtax on both servers
 # `cluster wipe`   forgets the cluster, with every machine and disk in it
@@ -147,24 +148,44 @@ wipe() {
     rm -rf .cluster/.virtax-state
 }
 
+# On both servers, puts the worker and vmm of a directory there in place, with
+# the host module that LOAD loads and worker.toml as SET, a sed script, has it.
+place() {
+    local from=$1 load=$2 set=$3 also=${4:-:}
+    local steps="set -e
+        $also
+        systemctl stop virtax-worker virtax-storage
+        # The worker keeps VMMs ready for later machines: those are still the old ones.
+        pkill -f '^/usr/local/bin/virtax-vmm ' || true
+        for _ in \$(seq 50); do rmmod virtax_host 2> /dev/null && break; sleep 0.1; done
+        $load
+        sed -i -E '$set' /etc/virtax/worker.toml
+        install -m 755 $from/virtax-worker $from/virtax-vmm /usr/local/bin/
+        systemctl restart virtax-storage virtax-worker
+        sleep 3; systemctl is-active virtax-storage virtax-worker"
+    first run "sudo bash -s" <<< "$steps" & local one=$!
+    second run "sudo bash -s" <<< "$steps" & local two=$!
+    wait $one && wait $two
+}
+
 ours() {
-    first run 'mkdir -p ours/straddle && strip -o ours/virtax-worker build/'$worker_build'/virtax-worker &&
-        strip -o ours/virtax-vmm build/release/virtax-vmm && cp kernel/bzImage initramfs ours/straddle/ &&
-        tar -czf - ours' | second run 'tar -xzf -'
-    local place='set -e
+    first run 'mkdir -p ours/straddle && strip -o ours/virtax-worker build/'"$worker_build"'/virtax-worker &&
+        strip -o ours/virtax-vmm build/release/virtax-vmm && cp module/virtax_host.ko ours/ &&
+        cp kernel/bzImage initramfs ours/straddle/ && tar -czf - ours' | second run 'tar -xzf -'
+    # shellcheck disable=SC2016
+    place ours 'insmod ours/virtax_host.ko' '/^move_late/d; s/^\[own\]$/&\nmove_late = true/' '
         kernel=$(systemctl show virtax-worker -p ExecStart --value | grep -oE -- "--kernel [^ ]+" | cut -d" " -f2)
         [ -f "$kernel" ] || { echo "the worker names no kernel"; exit 1; }
         install -d "$(dirname "$kernel")/straddle"
-        install -m 644 ours/straddle/* "$(dirname "$kernel")/straddle/"
-        systemctl stop virtax-worker
-        # The worker keeps VMMs ready for later machines: those are still the release.
-        pkill -f "^/usr/local/bin/virtax-vmm " || true
-        install -m 755 ours/virtax-worker ours/virtax-vmm /usr/local/bin/
-        systemctl restart virtax-storage virtax-worker
-        sleep 3; systemctl is-active virtax-storage virtax-worker'
-    first run "sudo bash -c '$place'" & local one=$!
-    second run "sudo bash -c '$place'" & local two=$!
-    wait $one && wait $two
+        install -m 644 ours/straddle/* "$(dirname "$kernel")/straddle/"'
+}
+
+stock() {
+    local fetch="mkdir -p stock-$release && cd stock-$release && { [ -x virtax-worker ] ||
+        curl -fsSL $releases/releases/$release/virtax-server-linux-x86_64.tar.gz |
+        tar -xz --strip-components=2 ./bin/virtax-worker ./bin/virtax-vmm; }"
+    first run "$fetch" && second run "$fetch"
+    place "stock-$release" 'modprobe virtax_host' '/^move_late/d'
 }
 
 run_vx() {
@@ -184,8 +205,9 @@ pool) pool ;;
 check) make_file && installer up cluster.toml --dry-run ;;
 up) make_file && installer up cluster.toml ;;
 ours) ours ;;
+stock) stock ;;
 wipe) wipe ;;
 vx) shift; run_vx "$@" ;;
 down) for server in first second; do $server run "sudo systemctl stop 'virtax-*'"; done ;;
-*) sed -n '4,12s/^# //p' "$0" >&2; exit 2 ;;
+*) sed -n '4,13s/^# //p' "$0" >&2; exit 2 ;;
 esac

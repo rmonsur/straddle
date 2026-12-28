@@ -2,7 +2,7 @@
 # From your own computer: boots the two-CPU guest on two servers four times,
 # then kills each server's vmm once. Two machines run at a time.
 set -u
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/.." || exit 1
 trouble='WARNING:|BUG:|detected stall|self-detected|Oops|Call Trace|soft lockup|unstable|general protection'
 failed=0
 boot() {

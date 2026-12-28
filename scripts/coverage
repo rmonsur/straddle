@@ -7,6 +7,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 . "$HOME/.cargo/env"
 export CARGO_TARGET_DIR=$HOME/cov
+# shellcheck disable=SC1090
 . <(cargo llvm-cov show-env --sh)
 # The test programs of an earlier version would be counted as well.
 cargo llvm-cov clean --workspace

@@ -5,6 +5,7 @@
 #
 # It leaves where the other scripts look:
 #   build/release/virtax-worker, build/release/virtax-vmm   the patched virtax
+#   module/virtax_host.ko                                  its host module
 #   build/release/examples/straddle-boot                    boots a guest without a cluster
 #   straddle-fill, straddle-lend, straddle-stress, straddle-work
 #   kernel/bzImage, initramfs                               the guest
@@ -28,4 +29,8 @@ bash straddle/guest/build-kernel "$HOME/virtax-straddle" "$HOME/kernel"
 echo "== virtax's worker and vmm"
 (cd virtax-straddle && CARGO_TARGET_DIR=$HOME/build cargo build --release \
     -p virtax-worker -p virtax-vmm --bins --example straddle-boot)
-ls -l build/release/virtax-worker build/release/virtax-vmm build/release/examples/straddle-boot kernel/bzImage initramfs
+
+echo "== virtax's host module, for this server's kernel"
+mkdir -p module && cp -R virtax-straddle/worker/kernel/. module/ && make -C module
+
+ls -l module/virtax_host.ko build/release/virtax-worker build/release/virtax-vmm build/release/examples/straddle-boot kernel/bzImage initramfs
