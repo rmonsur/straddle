@@ -5,11 +5,15 @@ Two things [virtax](https://virtax.dev) could not do with a running machine and 
 1. **Move a machine that is too busy to move.** virtax calls the move off when its programs write memory faster than the network carries. Ours finishes, and the programs in the machine keep running.
 2. **Run one machine on both servers at once.** One Linux guest, with a CPU and half of its memory on each.
 
+**[Watch it: 2 min 55 s](docs/straddle.mp4)**
+
 Everything here was built during the virtax holiday hackathon, on top of virtax 0.1.23. The changed virtax is in [virtax-straddle](https://github.com/rmonsur/virtax-straddle).
 
 ## Moves that finish
 
 virtax copies a machine's memory while it runs, and calls the move off when the machine writes faster than the network carries. [Its documentation](https://docs.virtax.dev/internals/machines-and-points#move) says so. We let the machine run on the other server before all of its memory is there. The pages it touches come first, the rest right after.
+
+![A Postgres moves to the other server while a client goes on ordering, shown four times faster](docs/move.gif)
 
 ```mermaid
 sequenceDiagram
