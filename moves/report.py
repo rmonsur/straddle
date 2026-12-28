@@ -89,6 +89,9 @@ def show_answers(when, took):
 def show_orders(said, before, moved, kept):
     """What the client was told is kept, against what the database has."""
     orders = [int(line) for line in said if line.isdigit()]
+    if not kept:
+        print("  the database could not be read, so its orders were not compared")
+        return 1
     lost = set(orders) - {int(line) for line in kept if line.isdigit()}
     ended = sum("LOST" in line or "ERROR" in line for line in said)
     print(f"  client: {len(orders)} orders confirmed, {len(lost)} of them lost, connection ended {ended} times")

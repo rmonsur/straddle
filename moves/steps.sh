@@ -1,11 +1,13 @@
 # For the scripts that move a machine, from the repository's root, after
 # `. scripts/servers`. What `went` gathers is in $log.*, for moves/report.py.
+pool_port=7100
 vx() { scripts/cluster vx "$@"; }
 field() { python3 -c "import json,sys; print(json.load(sys.stdin).get('$1') or '')"; }
 now() { date -u '+%Y-%m-%d %H:%M:%S'; }
 
-# limit RATE: what the servers may send each other, both ways; everything else
-# is not slowed.
+# limit RATE: what the servers may send each other, both ways. The pool is not
+# slowed: here the first server has it, but it stands for storage that has a
+# network of its own.
 limit() {
     local rate=$1
     first run "$(slowed "$rate" "$(private dev2)")" & local one=$!
@@ -17,7 +19,9 @@ slowed() {
         sudo tc qdisc add dev ens4 root handle 1: htb default 10 &&
         sudo tc class add dev ens4 parent 1: classid 1:10 htb rate 10gbit quantum 60000 &&
         sudo tc class add dev ens4 parent 1: classid 1:20 htb rate $1 burst 256k quantum 60000 &&
-        sudo tc filter add dev ens4 parent 1: protocol ip u32 match ip dst $2/32 flowid 1:20; }"
+        sudo tc filter add dev ens4 parent 1: protocol ip prio 1 u32 match ip sport $pool_port 0xffff flowid 1:10 &&
+        sudo tc filter add dev ens4 parent 1: protocol ip prio 1 u32 match ip dport $pool_port 0xffff flowid 1:10 &&
+        sudo tc filter add dev ens4 parent 1: protocol ip prio 2 u32 match ip dst $2/32 flowid 1:20; }"
 }
 
 # running NAME: the id of the machine of that name that runs, if there is one.

@@ -1,12 +1,11 @@
 #!/bin/bash
-# From your own computer: moves a machine that runs Postgres and rewrites a big
-# table in it, while a client in another machine has one order after another
+# From your own computer: moves a machine that runs Postgres and rewrites four big
+# tables in it, while a client in another machine has one order after another
 # confirmed over one connection. Then every confirmed order must be there.
 #
 #   scripts/check-postgres RATE [FAULT]      as for scripts/check-move
 #
-# The first time it makes both machines. With ON_DISK=yes the database is twice
-# as big and writes to its disk all the time.
+# The first time it makes both machines.
 set -u
 cd "$(dirname "$0")/.." || exit 1
 . scripts/servers
@@ -20,7 +19,6 @@ if [ -z "$database" ]; then
     sh=(--env POSTGRES_HOST_AUTH_METHOD=trust --command sh --command -c)
     network=$(vx network create --name orders --json | field id)
     [ -n "$network" ] || exit 1
-    [ -z "${ON_DISK:-}" ] || sh=(--env ROWS=4000000 --env CHECKPOINTS=5min --env BUFFERS=2GB "${sh[@]}")
     database=$(make database postgres:17-alpine moves/database.sh "${sh[@]}" --cpus 4 --memory 6G --net "eth0=$network" --known-as eth0=db --on one)
     client=$(make client postgres:17-alpine moves/orders.sh "${sh[@]}" --memory 512M --net "eth0=$network" --on one)
     [ -n "$database" ] && [ -n "$client" ] || exit 1
