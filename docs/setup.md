@@ -32,7 +32,7 @@ gcloud compute networks subnets create straddle --network=straddle --region="$re
 gcloud compute firewall-rules create ssh-from-home --network=straddle \
     --allow=tcp:22 --source-ranges="$(curl -fsS https://checkip.amazonaws.com)/32"
 gcloud compute firewall-rules create straddle-peers --network=straddle \
-    --allow=tcp:7000-7403 --source-tags=straddle-peer --target-tags=straddle-peer
+    --allow=tcp:7000-7403,udp:6082 --source-tags=straddle-peer --target-tags=straddle-peer
 
 for server in dev:100GB dev2:30GB; do
     gcloud compute instances create "${server%:*}" --zone="$STRADDLE_ZONE" \
@@ -43,6 +43,8 @@ for server in dev:100GB dev2:30GB; do
         --metadata=ssh-keys="ubuntu:$(cat "$STRADDLE_KEY.pub")"
 done
 ```
+
+virtax carries what machines on different servers say to each other over UDP 6082. Without it a machine that has moved cannot be reached from one on the other server.
 
 The two cost about $0.45 an hour together, and stop by themselves after four hours. `scripts/dev down` stops one, `scripts/dev up` starts it again; `STRADDLE_SERVER=dev2` in front means the second.
 
