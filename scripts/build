@@ -31,6 +31,9 @@ echo "== virtax's worker and vmm"
     -p virtax-worker -p virtax-vmm --bins --example straddle-boot)
 
 echo "== virtax's host module, for this server's kernel"
-mkdir -p module && cp -R virtax-straddle/worker/kernel/. module/ && make -C module
+mkdir -p module
+# The worker's build makes it, from Zig written out as C; the newest is ours.
+find build/release/build -name virtax_host.ko -printf '%T@ %p\n' | sort -n | tail -1 | cut -d' ' -f2- |
+    xargs -I{} cp {} module/
 
 ls -l module/virtax_host.ko build/release/virtax-worker build/release/virtax-vmm build/release/examples/straddle-boot kernel/bzImage initramfs

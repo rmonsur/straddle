@@ -23,11 +23,13 @@ def show_rounds(source):
 
 
 def show_end(source, target):
+    called_off = False
     held = [fields(l) for l in source if "the move's switch, step by step" in l]
     for f in held:
         print(f"  held still {int(f['held_us']) / 1000:.0f} ms")
     for line in source:
         if "called off" in line:
+            called_off = True
             print("  CALLED OFF:", line.split("called off: ", 1)[-1][:300])
     late = [fields(l) for l in target if "every page of the moved machine is here" in l]
     for f in late:
@@ -37,6 +39,7 @@ def show_end(source, target):
     for line in target:
         if re.search(r"pages still to come are|are lost", line):
             print("  ", line[:300])
+    return called_off
 
 
 def show_writers(said):
@@ -46,7 +49,7 @@ def show_writers(said):
     slowest = min((int(m[1]) for l in said if (m := re.search(r" (\d+) MB/s", l))), default=0)
     print(f"  writers: {sum(checked.values())} GiB checked, {bad} spoiled blocks; "
           f"slowest second {slowest} MB/s, longest without a write {longest} ms")
-    return bad
+    return bad + (not sum(checked.values()))
 
 
 def show_orders(said, kept):
@@ -63,10 +66,10 @@ def show_orders(said, kept):
 def main():
     source, target = lines("source"), lines("target")
     show_rounds(source)
-    show_end(source, target)
+    called_off = show_end(source, target)
     if sys.argv[2:] == ["orders"]:
-        return show_orders(lines("orders"), lines("kept"))
-    return show_writers(lines("writers"))
+        return show_orders(lines("orders"), lines("kept")) + called_off
+    return show_writers(lines("writers")) + called_off
 
 
 sys.exit(1 if main() else 0)

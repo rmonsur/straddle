@@ -13,25 +13,18 @@ cd "$(dirname "$0")/.." || exit 1
 rate=${1:?a rate, such as 1gbit, or off} fault=${2:-}
 mkdir -p logs
 
-is_ready() { [ "$(vx disk get "$1" --json | field ready)" = True ]; }
-make() {
-    local name=$1 program=$2 disk; shift 2
-    disk=$(vx disk from-image postgres:17-alpine --name "$name" --json | field id)
-    for _ in $(seq 60); do is_ready "$disk" && break; sleep 1; done
-    vx machine create "$disk" --name "$name" --json \
-        --command sh --command -c --command "$(cat "$program")" --env POSTGRES_HOST_AUTH_METHOD=trust "$@" | field id
-}
 limit "$rate"
 database=$(running database) client=$(running client)
 if [ -z "$database" ]; then
+    sh=(--env POSTGRES_HOST_AUTH_METHOD=trust --command sh --command -c)
     network=$(vx network create orders --json | field id)
-    database=$(make database moves/database.sh --cpus 4 --memory 6G --net "eth0=$network" --known-as eth0=db --on one)
-    client=$(make client moves/orders.sh --memory 512M --net "eth0=$network" --on one)
+    database=$(make database postgres:17-alpine moves/database.sh "${sh[@]}" --cpus 4 --memory 6G --net "eth0=$network" --known-as eth0=db --on one)
+    client=$(make client postgres:17-alpine moves/orders.sh "${sh[@]}" --memory 512M --net "eth0=$network" --on one)
     sleep 60
 fi
 log="logs/postgres-$(date +%H%M%S)-$rate${fault:+-$fault}"
 echo "at most $rate between the servers"
-move "$database" "$log" "$fault"
+move "$database" "$log" "$fault" || exit 1
 sleep 5
 vx machine logs "$client" > "$log.orders" 2>&1
 vx machine exec "$database" -- psql -U postgres -Atc 'select id from orders' > "$log.kept"

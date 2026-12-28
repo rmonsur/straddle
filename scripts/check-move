@@ -21,14 +21,13 @@ mkdir -p logs
 limit "$rate"
 machine=$(running mover)
 if [ -z "$machine" ]; then
-    disk=${DISK:?a disk made with: scripts/cluster vx disk from-image python:3-alpine}
-    machine=$(vx machine create "$disk" --name mover --cpus "$procs" --memory "$memory" --json \
-        --env "PROCS=$procs" --env "MIB=$mib" --command python3 --command -c --command "$(cat moves/writer.py)" | field id)
+    machine=$(make mover python:3-alpine moves/writer.py --command python3 --command -c \
+        --cpus "$procs" --memory "$memory" --env "PROCS=$procs" --env "MIB=$mib")
     sleep 15
 fi
 echo "at most $rate between the servers"
 log="logs/move-$(date +%H%M%S)-$rate${fault:+-$fault}"
-move "$machine" "$log" "$fault"
+move "$machine" "$log" "$fault" || exit 1
 # The writers go on a little, so that they check what came last.
 sleep 5
 vx machine logs "$machine" > "$log.writers" 2>&1

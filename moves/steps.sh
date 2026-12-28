@@ -15,8 +15,8 @@ limit() {
 slowed() {
     echo "sudo tc qdisc del dev ens4 root 2> /dev/null; [ $1 = off ] || {
         sudo tc qdisc add dev ens4 root handle 1: htb default 10 &&
-        sudo tc class add dev ens4 parent 1: classid 1:10 htb rate 10gbit &&
-        sudo tc class add dev ens4 parent 1: classid 1:20 htb rate $1 burst 256k &&
+        sudo tc class add dev ens4 parent 1: classid 1:10 htb rate 10gbit quantum 60000 &&
+        sudo tc class add dev ens4 parent 1: classid 1:20 htb rate $1 burst 256k quantum 60000 &&
         sudo tc filter add dev ens4 parent 1: protocol ip u32 match ip dst $2/32 flowid 1:20; }"
 }
 
@@ -25,6 +25,17 @@ running() {
     vx machine list --json | python3 -c "
 import json, sys
 print(next((m['id'] for m in json.load(sys.stdin)['machines'] if m.get('name') == '$1' and m.get('phase') == 'running'), ''))"
+}
+
+is_ready() { [ "$(vx disk get "$1" --json | field ready)" = True ]; }
+
+# make NAME IMAGE PROGRAM CREATE-OPTIONS...: the id of a new machine that runs
+# PROGRAM's text, as the last word of the command the options begin.
+make() {
+    local name=$1 image=$2 program=$3 disk; shift 3
+    disk=$(vx disk from-image "$image" --name "$name" --json | field id)
+    for _ in $(seq 60); do is_ready "$disk" && break; sleep 1; done
+    vx machine create "$disk" --name "$name" --json "$@" --command "$(cat "$program")" | field id
 }
 
 said() { "$1" run "sudo journalctl -u virtax-worker --since '$began UTC' -o cat --no-pager" | sed -E 's/\x1b\[[0-9;]*m//g'; }
@@ -49,6 +60,7 @@ during() {
 # move MACHINE LOG [FAULT]: to the server it is not on, until all of it is there.
 move() {
     local machine=$1 fault=${3:-} from to; log=$2
+    [ -n "$machine" ] || { echo "there is no machine to move" >&2; return 1; }
     from=$(vx machine get "$machine" --json | field on)
     [ "$from" = one ] && to=two source=first target=second || { to=one source=second target=first; }
     began=$(now) SECONDS=0
