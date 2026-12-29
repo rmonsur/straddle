@@ -1,0 +1,188 @@
+{
+  "check-a/first": [
+    "straddle-work: one processor counts the primes in 7.57s",
+    "straddle-work: processor 0 searched 4750000 numbers",
+    "straddle-work: processor 1 searched 5250000 numbers",
+    "straddle-work: one processor counts the primes in 7.09s",
+    "straddle-work: 2 processors count them in 4.19s, 1.69 times as fast",
+    "straddle-work: 2 threads, 664579 primes, 40000 adds, 4000 locked adds, 4.6s",
+    "straddle-guest: WORK PASS"
+  ],
+  "first": [
+    {
+      "borrowed_mib": 12,
+      "faults": 3287,
+      "received": 3257,
+      "sent": 300,
+      "utc": "2026-12-28T15:23:58.232289Z"
+    },
+    {
+      "borrowed_mib": 15,
+      "faults": 10931,
+      "received": 8395,
+      "sent": 6257,
+      "utc": "2026-12-28T15:24:03.232406Z"
+    },
+    {
+      "borrowed_mib": 15,
+      "faults": 19939,
+      "received": 15720,
+      "sent": 14470,
+      "utc": "2026-12-28T15:24:08.232547Z"
+    },
+    {
+      "borrowed_mib": 16,
+      "faults": 27438,
+      "received": 21113,
+      "sent": 20196,
+      "utc": "2026-12-28T15:24:13.232682Z"
+    },
+    {
+      "borrowed_mib": 16,
+      "faults": 34925,
+      "received": 26630,
+      "sent": 25673,
+      "utc": "2026-12-28T15:24:18.232836Z"
+    },
+    {
+      "borrowed_mib": 17,
+      "faults": 43687,
+      "received": 33097,
+      "sent": 32290,
+      "utc": "2026-12-28T15:24:23.232966Z"
+    },
+    {
+      "borrowed_mib": 17,
+      "faults": 50953,
+      "received": 38337,
+      "sent": 37764,
+      "utc": "2026-12-28T15:24:28.233089Z"
+    },
+    {
+      "borrowed_mib": 17,
+      "faults": 52587,
+      "received": 39401,
+      "sent": 38806,
+      "utc": "2026-12-28T15:24:33.233268Z"
+    },
+    {
+      "borrowed_mib": 17,
+      "faults": 54944,
+      "received": 41429,
+      "sent": 40362,
+      "utc": "2026-12-28T15:24:38.233411Z"
+    },
+    {
+      "borrowed_mib": 17,
+      "faults": 57035,
+      "received": 42873,
+      "sent": 41766,
+      "utc": "2026-12-28T15:24:43.233561Z"
+    },
+    {
+      "borrowed_mib": 17,
+      "faults": 60970,
+      "received": 45658,
+      "sent": 44941,
+      "utc": "2026-12-28T15:24:48.233702Z"
+    }
+  ],
+  "second": [
+    {
+      "borrowed_mib": 0,
+      "faults": 334,
+      "received": 298,
+      "sent": 3257,
+      "utc": "2026-12-28T15:23:58.231638Z"
+    },
+    {
+      "borrowed_mib": 4,
+      "faults": 7458,
+      "received": 6255,
+      "sent": 8394,
+      "utc": "2026-12-28T15:24:03.231789Z"
+    },
+    {
+      "borrowed_mib": 7,
+      "faults": 17050,
+      "received": 14469,
+      "sent": 15720,
+      "utc": "2026-12-28T15:24:08.231904Z"
+    },
+    {
+      "borrowed_mib": 9,
+      "faults": 24809,
+      "received": 20196,
+      "sent": 21112,
+      "utc": "2026-12-28T15:24:13.232043Z"
+    },
+    {
+      "borrowed_mib": 10,
+      "faults": 32280,
+      "received": 25672,
+      "sent": 26630,
+      "utc": "2026-12-28T15:24:18.232167Z"
+    },
+    {
+      "borrowed_mib": 12,
+      "faults": 41050,
+      "received": 32290,
+      "sent": 33096,
+      "utc": "2026-12-28T15:24:23.232295Z"
+    },
+    {
+      "borrowed_mib": 12,
+      "faults": 48417,
+      "received": 37763,
+      "sent": 38337,
+      "utc": "2026-12-28T15:24:28.232440Z"
+    },
+    {
+      "borrowed_mib": 12,
+      "faults": 50047,
+      "received": 38806,
+      "sent": 39401,
+      "utc": "2026-12-28T15:24:33.232598Z"
+    },
+    {
+      "borrowed_mib": 12,
+      "faults": 52340,
+      "received": 40362,
+      "sent": 41429,
+      "utc": "2026-12-28T15:24:38.232751Z"
+    },
+    {
+      "borrowed_mib": 12,
+      "faults": 54513,
+      "received": 41766,
+      "sent": 42873,
+      "utc": "2026-12-28T15:24:43.232910Z"
+    },
+    {
+      "borrowed_mib": 13,
+      "faults": 58869,
+      "received": 44940,
+      "sent": 45658,
+      "utc": "2026-12-28T15:24:48.233046Z"
+    }
+  ],
+  "vx/disk": [
+    "compiled 8 files in 7.979 s",
+    "compressed 33M in 16.189 s with one processor and in 36.982 s with two: the same files",
+    "the second processor wrote 200000 orders to the disk in 3.489 s: ok 200000|20000100000|6400000"
+  ],
+  "vx/disk-again": [
+    "the database is as it was left: ok 200000|20000100000|6400000"
+  ],
+  "vx/fill": [
+    "straddle-fill: pass 0: 640 MiB written in 9.0s, read back right in 65.5s"
+  ],
+  "vx/first": [
+    "straddle-work: one processor counts the primes in 9.41s",
+    "straddle-work: processor 0 searched 5300000 numbers",
+    "straddle-work: processor 1 searched 4700000 numbers",
+    "straddle-work: one processor counts the primes in 9.02s",
+    "straddle-work: 2 processors count them in 5.62s, 1.61 times as fast",
+    "straddle-work: 2 threads, 664579 primes, 40000 adds, 4000 locked adds, 6.2s"
+  ]
+}

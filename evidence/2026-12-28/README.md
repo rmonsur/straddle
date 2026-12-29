@@ -1,0 +1,27 @@
+# Straddle • selected run evidence
+
+This is an offline replay of saved measurements from December 28–29, 2026 in Dhaka. The comparison baseline is Virtax 0.1.23. It runs without cloud access, credentials, KVM or third-party packages. The live implementation and reproduction scripts are in [Straddle](https://github.com/rmonsur/straddle/tree/7acfe6361d7694d6a1ddc40005bd01b507480d93) and [the Virtax fork](https://github.com/rmonsur/virtax-straddle/tree/76f7debc2146860db0414f05e6e995cd86ea9d59). Those revisions are the review snapshot. The recordings predate some changes and contain no build attestation.
+
+Read [the output](replay.txt) or run either command with Python 3.9 or later.
+
+```sh
+python3 replay.py
+python3 replay.py --step
+```
+
+The program checks the data file digests before reading the captures. It reports every selected incomplete transfer as INCOMPLETE. A successful exit says the files passed the listed checks, including expected control aborts. It makes no assertion that an incomplete run succeeded. It only reads local files.
+
+## What is here
+
+- **Drain.** The stock source journal spans about 138 minutes. The verifier groups rounds by the Raft position in the move span. There are 37 distinct positions with explicit nonconvergence aborts, six round records per position. The 881.6 GiB is the sum of their `sent_bytes` divided by 2³⁰. The three rounds in the unfinished 38th attempt, zero runs, framing, other traffic and retransmissions are excluded. This measures repeated data transfer in Virtax's own accounting. The six other captures are from development, including unsuccessful experiments. Four have target restore and last-page events. Two end in retries. They do not all use the same source worker. They do not establish reboot completion, a success rate for the final build, or the instant the controller marked the worker drained.
+- **PostgreSQL.** The first run is the identified stock failure. The next two are the pair behind the README's 231,524 IDs. The last two are another round trip. Each client uses a single stream of inserts with monotonically increasing synthetic IDs. The verifier checks the full ID/timing pairs, that earlier samples are prefixes, that the same VM returns and that every observed ID exists in the database export. The export was taken later with the client still inserting, so additional rows are expected. No totals from the same client are added together. The heavy background writes use unlogged tables. The orders table is regular. This measures one connected client's successful inserts and timings, with no crash durability or general transaction semantics inferred. Timings are psql measurements after the pre-move sample, including the time after resumption. They cannot be precisely aligned to individual faults. The hold comes from `held_us`. The tail is the puller's `took_ms`. These clocks measure different things.
+- **Writers.** The run names identify the requested faults. Every writer must advance its checked GiB counter under the same process-run token. The gap is the largest interval the writer reported between block iterations after the last pre-move sample. Each writer reports cumulative whole GiB. The comparison is an approximate difference between samples. The archived fault captures do not independently time the injection. A missing completion marker stays unresolved even with later writes. The writer pattern repeats within each MiB.
+- **Distributed guest.** These are selected results from a separate two-VMM boot and from later `vx` console checks. The timestamps use the first VMM's clock. Samples are paired within one second and can differ slightly due to pages in flight. The SQLite values represent integrity check, row count, sum of IDs and total text length. Compression timing includes kernel and filesystem work. Each test and its hardware context must stay attached to the result.
+
+## Provenance
+
+`data/moves.json` contains selected journal fields, with a short SHA-256 alias for the machine ID. `data/guest.json` contains paired page counters and selected console lines. The compressed files contain the unmodified numeric test data and writer samples for the listed runs. `data/original-sha256.json` records the hashes of the source files. The local originals include unrelated system logs and are excluded. `checksums.json` covers all included data.
+
+A holder of the original logs can run `python3 extract.py /path/to/original/logs /path/to/new-empty-folder` to regenerate the selection. Recompression can yield different compressed bytes with another zlib version. Checksums detect accidental changes in this package. They do not independently establish how the original runs were performed. Filenames link back to local run IDs and workload labels, and they do not identify deployed binaries. These are selected case studies. The comparison has no randomized trial design.
+
+The quickest way to inspect the logic is [move policy](https://github.com/rmonsur/virtax-straddle/blob/76f7debc2146860db0414f05e6e995cd86ea9d59/worker/bin/src/work/late/rule.rs), [kernel page handling](https://github.com/rmonsur/virtax-straddle/blob/76f7debc2146860db0414f05e6e995cd86ea9d59/worker/kernel/zig/Late.zig), [the VMM](https://github.com/rmonsur/virtax-straddle/tree/76f7debc2146860db0414f05e6e995cd86ea9d59/worker/vmm/src/vm/straddle) and [the page model](https://github.com/rmonsur/straddle/blob/7acfe6361d7694d6a1ddc40005bd01b507480d93/tests/model.rs).
