@@ -1,0 +1,123 @@
+"""Makes one move and keeps all that shows how it went, for moves/report.py.
+
+    attempt.py MACHINE LOG RATE EXPECTED [FAULT] [CLIENT]
+
+EXPECTED is `late`, `ordinary` or `abort`: how the move is to end. FAULT is one
+of moves/faults.py, or `none`. With CLIENT the machine is a database, else one
+of moves/writer.py. What it reads is LOG.*, all of it of this one move.
+"""
+import json
+import os
+import sys
+import threading
+import time
+from pathlib import Path
+
+import faults
+import programs
+import servers
+import shaping
+import verdict
+from journal import events, named
+
+MOVE_SECONDS = int(os.environ.get("GIVE_UP", "420"))
+SETTLE_SECONDS = 300
+LOOKS_EVERY = 3
+
+
+class Kept:
+    """The files of one attempt."""
+
+    def __init__(self, log):
+        self.log = log
+
+    def keep(self, kind, text):
+        Path(f"{self.log}.{kind}").write_text(text)
+        return text
+
+
+def begin(machine, rate, expected):
+    """What is known before the move. Nothing is moved from an unknown place."""
+    was = servers.machine(machine)
+    if was["on"] not in servers.SERVERS or was["phase"] != "running":
+        sys.exit(f"{machine} runs on no known server: {was}")
+    to = next(name for name in servers.SERVERS if name != was["on"])
+    return {"machine": machine, "from": was["on"], "to": to, "expected": expected, "rate": rate,
+            "shaped": {name: shaping.is_as_asked(rate, servers.read(name, shaping.ASK)) for name in servers.SERVERS},
+            "builds": {name: servers.build(name) for name in servers.SERVERS},
+            "build": os.environ.get("BUILD", ""), "set": os.environ.get("SET", ""),
+            "writers": int(os.environ.get("PROCS", "4")),
+            "began": {name: servers.clock(name) for name in servers.SERVERS}}
+
+
+def cursors_of(record):
+    return {"source": servers.cursor(record["from"]), "target": servers.cursor(record["to"])}
+
+
+def read_journals(record, cursors, kept):
+    sides = {"source": record["from"], "target": record["to"]}
+    return {side: events(kept.keep(side, servers.journal(name, cursors[side], [record["machine"]])), record["machine"])
+            for side, name in sides.items()}
+
+
+def is_over(expected, seen):
+    """Whether the journals say all that a move of this kind ends with."""
+    source, target = seen["source"], seen["target"]
+    if named("lost", target) or named("lost", source) or named("abort", source):
+        return True
+    if expected == verdict.LATE and (named("pull", target) or not named("run", target)):
+        return bool(named("complete", target) and named("release", source))
+    return bool(named("run", target) and named("switch", source))
+
+
+def settle(record, cursors, kept):
+    """Waits for the end of the move, and says whether it came: asking again
+    for a page is no end."""
+    for _ in range(SETTLE_SECONDS // LOOKS_EVERY):
+        if is_over(record["expected"], read_journals(record, cursors, kept)):
+            return True
+        time.sleep(LOOKS_EVERY)
+    return False
+
+
+def move(record, fault, cursors, kept):
+    """Moves the machine; the fault happens on the way, once it runs there."""
+    done = {}
+    breaking = threading.Thread(target=lambda: done.update(faults.happen(fault, record, cursors))) if fault else None
+    if breaking:
+        breaking.start()
+    began = time.monotonic()
+    said, status = servers.vx("machine", "move", record["machine"], "--to", record["to"], "--wait", timeout=MOVE_SECONDS)
+    kept.keep("vx", said)
+    print(f"vx answered after {time.monotonic() - began:.0f} s: {(said.strip().splitlines() or ['nothing'])[-1]}", flush=True)
+    if breaking:
+        breaking.join()
+    return {"vx_exit": status, "vx_seconds": round(time.monotonic() - began), **({"fault": done} if fault else {})}
+
+
+def finish(record, program, cursors, kept):
+    program.go_on(kept)
+    record["after"] = servers.machine(record["machine"])
+    read_journals(record, cursors, kept)
+    kept.keep("json", json.dumps(record, indent=1) + "\n")
+
+
+def main():
+    machine, log, rate, expected = sys.argv[1:5]
+    fault, client = ([word if word != "none" else None for word in sys.argv[5:]] + [None, None])[:2]
+    if expected not in (verdict.LATE, verdict.ORDINARY, verdict.ABORT) or fault not in (None, *faults.KINDS):
+        sys.exit(__doc__)
+    kept = Kept(log)
+    record = begin(machine, rate, expected)
+    program = programs.Orders(machine, client) if client else programs.Writers(machine)
+    record["program"] = program.kind
+    cursors = cursors_of(record)
+    kept.keep("before", program.read())
+    print(f"{machine} moves from {record['from']} to {record['to']}{f', with {fault}' if fault else ''}", flush=True)
+    record.update(move(record, fault, cursors, kept))
+    record["expired"] = not settle(record, cursors, kept)
+    finish(record, program, cursors, kept)
+
+
+if __name__ == "__main__":
+    main()

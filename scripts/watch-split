@@ -1,0 +1,133 @@
+#!/usr/bin/env python3
+"""From your own computer: shows one machine that runs on two servers, from
+both of them at once: which of its processors each one runs, how much memory it
+holds there, and the pages that went over.
+
+    scripts/watch-split MACHINE [COMMAND...]
+
+COMMAND is typed on the machine's console, straddle-work without it. The view
+is of the two VMMs, by their own logs and by what Linux says of their threads.
+It exits with 0 if both ran a processor of the machine and pages went both ways.
+"""
+import json
+import os
+import queue
+import re
+import shlex
+import subprocess
+import sys
+import threading
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+SERVERS = {"one": "dev", "two": "dev2"}
+WIDTH, COLUMN, DRAWS_EVERY, STAYS = 78, 36, 0.2, 6
+BOLD, DIM, GREEN, END = "\033[1m", "\033[2m", "\033[32m", "\033[0m"
+COLOURS = re.compile(r"\x1b\[[0-9;?]*[a-zA-Z]")
+# Runs on each server, as root: every half second, what its side is doing.
+SAMPLER = r'''
+import glob, json, os, re, time
+def text(path):
+    with open(path, errors="replace") as file: return file.read()
+def side():
+    for at in glob.glob("/proc/[0-9]*"):
+        try:
+            if not text(at + "/cmdline").startswith("/usr/local/bin/virtax-vmm"): continue
+            log = os.readlink(at + "/fd/1")
+            if "straddle" in text(log): return at, log
+        except OSError: pass
+    return None, None
+at, log = side()
+while at and os.path.exists(at):
+    cpus = {}
+    for task in glob.glob(at + "/task/*"):
+        try: name, stat = text(task + "/comm").strip(), text(task + "/stat").rsplit(")", 1)[1].split()
+        except OSError: continue
+        if "cpu" in name: cpus[name] = int(stat[40]) / os.sysconf("SC_CLK_TCK")
+    said = re.sub(r"\x1b\[[0-9;]*m", "", text(log))
+    counts = re.findall(r"faults=(\d+) sent=(\d+) received=(\d+) borrowed_mib=(\d+)", said)
+    memory = sum(os.stat(fd).st_blocks for fd in glob.glob(at + "/fd/*") if "memfd:virtax-memory" in os.readlink(fd)) // 2048
+    print(json.dumps({"pid": int(at[6:]), "host": os.uname().nodename.split(".")[0], "cpus": cpus, "memory": memory,
+                      "counts": counts[-1] if counts else None}), flush=True)
+    time.sleep(0.5)
+'''
+
+
+def follow(server, words, name, lines):
+    env = {**os.environ, "STRADDLE_SERVER": SERVERS[server]}
+    stream = subprocess.Popen(["scripts/dev", "run", words], cwd=ROOT, env=env, stdout=subprocess.PIPE,
+                              stderr=subprocess.DEVNULL, text=True, errors="replace", bufsize=1)
+
+    def read():
+        for line in stream.stdout:
+            lines.put((name, line))
+        lines.put((name, None))
+    threading.Thread(target=read, daemon=True).start()
+    return stream
+
+
+def column(side, began):
+    """What one server says of its side."""
+    if not side:
+        return ["not seen yet", "", "", "", ""]
+    # A processor that is the other server's never ran as a guest here.
+    ran = {name: used - began["cpus"].get(name, 0.0) for name, used in side["cpus"].items() if used > 0}
+    sent, received = (side["counts"] or (0, 0, 0, 0))[1:3]
+    return [f"{side['host']}: virtax-vmm, process {side['pid']}",
+            *([f"{GREEN}{name}{END} ran {used:5.1f} s" for name, used in sorted(ran.items())] or ["no processor yet"])[:1],
+            f"{side['memory']} MiB of its memory", f"pages sent      {int(sent):>9,}", f"pages received  {int(received):>9,}"]
+
+
+def padded(words, width):
+    return words + " " * (width - len(COLOURS.sub("", words)))
+
+
+def draw(machine, sides, began, said):
+    one, two = (column(sides.get(name), began.get(name)) for name in SERVERS)
+    rows = [f"  {BOLD}One Linux, on two servers{END}   {DIM}{machine}{END}", "",
+            f"  {BOLD}{padded('server one', COLUMN)}  {'server two'}{END}",
+            *(f"  {padded(left, COLUMN)}  {right}" for left, right in zip(one, two)), "",
+            f"  {DIM}its console{END}", *(f"  {line[:WIDTH - 2]}" for line in said[-11:])]
+    sys.stdout.write("\033[H" + "".join(f"{row}\033[K\n" for row in rows) + "\033[J")
+    sys.stdout.flush()
+
+
+def shown(sides):
+    """Whether each server ran a processor of its own, and pages went both ways."""
+    ran = [{name for name, used in side["cpus"].items() if used > 0} for side in sides.values()]
+    moved = [side["counts"] and int(side["counts"][1]) and int(side["counts"][2]) for side in sides.values()]
+    return len(ran) == len(SERVERS) and all(ran) and not ran[0] & ran[1] and all(moved)
+
+
+def main():
+    machine, commands = sys.argv[1], sys.argv[2:] or ["straddle-work"]
+    lines, sides, began, said = queue.Queue(), {}, {}, []
+    typing = ("export VIRTAX_API=$(hostname -I | cut -d' ' -f1) VIRTAX_API_KEY=$(cat .vx-key); "
+              f"python3 -u straddle/scripts/type-on-console 120 {machine} " + " ".join(map(shlex.quote, commands)))
+    streams = [follow(name, f"sudo python3 -u -c {shlex.quote(SAMPLER)}", name, lines) for name in SERVERS]
+    streams.append(follow("one", typing, "console", lines))
+    sys.stdout.write("\033[2J\033[?25l")
+    ended = 0.0
+    try:
+        while not ended or time.monotonic() - ended < STAYS:
+            while not lines.empty():
+                name, line = lines.get()
+                if name != "console" and line:
+                    sides[name] = json.loads(line)
+                    began.setdefault(name, sides[name])
+                elif name == "console" and line is None:
+                    ended = time.monotonic()
+                elif name == "console" and COLOURS.sub("", line).strip():
+                    said.append(COLOURS.sub("", line).strip())
+            draw(machine, sides, began, said)
+            time.sleep(DRAWS_EVERY)
+    finally:
+        sys.stdout.write("\033[?25h")
+        for stream in streams:
+            stream.terminate()
+    return 0 if shown(sides) else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

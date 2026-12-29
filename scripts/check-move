@@ -1,7 +1,7 @@
 #!/bin/bash
 # From your own computer: moves a machine that writes its memory as fast as it
 # can to the other server, over a connection as slow as asked, and says how the
-# move went and whether every page arrived as it was.
+# move went, whether every page arrived, and whether each is as it was.
 #
 #   scripts/check-move RATE [FAULT]
 #
@@ -9,28 +9,22 @@
 # pages still come: cut (the workers cannot reach each other for 10 s),
 # restart-target or restart-source (that server's worker starts again).
 #
-# Needs `scripts/cluster up` and then `ours`, or `stock` to see what virtax does
-# by itself. MACHINE is one made before; else PROCS writers of MIB MiB each; what they said is in logs/.
+# EXPECT in front says how the move is to end: late (that is so without it),
+# ordinary, or abort for virtax as released, which `scripts/cluster stock` puts
+# in place. It exits with 0 only if the move ended so and everything that shows
+# it is there. What it read is in logs/, and moves/report.py reads that again.
+#
+# MACHINE is one made before; else PROCS writers of MIB MiB each are made.
 set -u
 cd "$(dirname "$0")/.." || exit 1
 . scripts/servers
 . moves/steps.sh
-rate=${1:?a rate, such as 1gbit, or off} fault=${2:-}
-procs=${PROCS:-4} mib=${MIB:-1024} memory=${MEMORY:-6G}
+rate=${1:?a rate, such as 1gbit, or off} fault=${2:-none}
 mkdir -p logs
-limit "$rate"
+limit "$rate" || { echo "the network could not be slowed" >&2; exit 1; }
 machine=${MACHINE:-$(running mover)}
-if [ -z "$machine" ]; then
-    machine=$(make mover python:3-alpine moves/writer.py --command python3 --command -c \
-        --cpus "$procs" --memory "$memory" --env "PROCS=$procs" --env "MIB=$mib")
-    sleep 15
-fi
+[ -n "$machine" ] || { machine=$(make_writers) && sleep 15; }
 echo "at most $rate between the servers"
-log="logs/move-$(date +%H%M%S)-$rate${fault:+-$fault}"
-vx machine logs "$machine" --tail 20 > "$log.before" 2>&1
-move "$machine" "$log" "$fault" || exit 1
-# The writers go on a little, so that they check what came last.
-sleep 5
-vx machine logs "$machine" > "$log.writers" 2>&1
-# shellcheck disable=SC2154
+log="logs/move-$(date +%m%d-%H%M%S)-$rate-$fault"
+python3 moves/attempt.py "$machine" "$log" "$rate" "${EXPECT:-late}" "$fault" || exit 1
 python3 moves/report.py "$log"

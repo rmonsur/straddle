@@ -25,7 +25,7 @@ BARS = " ▁▂▃▄▅▆▇█"
 BOLD, DIM, GREEN, RED, BLUE, END = "\033[1m", "\033[2m", "\033[32m", "\033[31m", "\033[36m", "\033[0m"
 # Its own clock, since what it says may come here in bursts.
 CLIENT_SAYS = "while :; do echo $(cut -d' ' -f1 /proc/uptime) $(wc -l < /tmp/orders); sleep 0.2; done"
-WROTE = re.compile(r"(\d+\.\d+) run \w+ writer (\d+) turn \d+ (\d+) MB/s .* checked (\d+) GiB bad (\d+)")
+WROTE = re.compile(r"(\d+\.\d+) boot \S+ run \w+ writer (\d+) turn \d+ (\d+) MB/s .* checked (\d+) GiB bad (\d+)")
 SERVERS = {"one": "dev", "two": "dev2"}
 
 
@@ -36,6 +36,7 @@ class Seen:
     rounds: list = field(default_factory=list)
     held_ms: str = ""
     coming: int = 0
+    runs: bool = False
     came: str = ""
     off: str = ""
     ended: float = 0.0
@@ -61,11 +62,11 @@ def take_worker(seen, line, to):
         seen.rounds.append((number("round", line), number("sent_bytes", line) >> 20, number("ms", line) / 1000,
                             number("left_bytes", line) >> 20))
     elif "runs here before all of its memory came" in line:
-        seen.at, seen.coming = to, number("bytes", line) >> 20
+        seen.coming = number("bytes", line) >> 20
     elif "a moved machine runs here, as it was told" in line:
-        seen.at = to
+        seen.at, seen.runs = to, True
     elif "every page of the moved machine is here" in line:
-        seen.came = f"all of it is here after {number('took_ms', line) / 1000:.0f} s"
+        seen.came = f"all here after {number('took_ms', line) / 1000:.0f} s"
         seen.ended = time.monotonic()
     elif "the machine moved and runs there" in line:
         seen.held_ms = str(number("held_ms", line))
@@ -118,9 +119,9 @@ def progress(seen):
              for n, sent, took, left in seen.rounds[-MOST_ROUNDS:]]
     if seen.off:
         return [*lines, f"  {RED}{BOLD}called off:{END} {seen.off[:WIDTH - 14]}"]
-    if seen.coming:
-        lines.append(f"  {GREEN}{BOLD}it runs on server {seen.at}{END}, and {seen.coming} MiB of its memory still come"
-                     if not seen.came else f"  {GREEN}{BOLD}it runs on server {seen.at}{END}; {seen.coming} MiB came after it, {seen.came}")
+    if seen.runs and seen.coming:
+        lines.append(f"  {GREEN}{BOLD}it runs on server {seen.at}{END}; {seen.coming} MiB were still to come as it began"
+                     + (f", {seen.came}" if seen.came else ""))
     if seen.held_ms:
         lines.append(f"  it was held still for {seen.held_ms} ms")
     return lines

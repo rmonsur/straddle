@@ -1,0 +1,56 @@
+"""What the workers' journals say of one machine's move, as events."""
+import re
+from dataclasses import dataclass, field
+
+# The first that a line holds names its event.
+MARKS = (
+    ("a round of the move went straight", "round"),
+    ("the move is called off", "abort"),
+    ("the move's switch, step by step", "switch"),
+    ("runs here before all of its memory came", "pull"),
+    ("a moved machine runs here, as it was told", "run"),
+    ("every page of the moved machine is here", "complete"),
+    ("the worker the machine moved to needs nothing more", "release"),
+    ("no page of it is owed", "unwanted"),
+    ("pages still to come are asked for again", "retry"),
+    ("pages still to come are lost", "lost"),
+    ("this worker still owed pages of it: they are lost", "lost"),
+    ("pages still to come are wanted no more", "cancel"),
+)
+COLOURS = re.compile(r"\x1b\[[0-9;]*m")
+FIELD = re.compile(r'([\w.]+)=(?:Some\()?"?([^\s"})]+)')
+
+
+@dataclass(frozen=True)
+class Event:
+    name: str
+    utc: str
+    fields: dict = field(default_factory=dict)
+    text: str = ""
+
+    def number(self, name):
+        return int(self.fields.get(name, 0))
+
+    @property
+    def attempt(self):
+        return self.fields.get("attempt")
+
+    @property
+    def position(self):
+        return self.fields.get("virtax.raft.position")
+
+
+def events(text, machine):
+    """The events of `machine` in a journal, in the order it has them."""
+    found = []
+    for line in COLOURS.sub("", text).splitlines():
+        if not re.search(rf"\b{re.escape(machine)}\b", line):
+            continue
+        name = next((name for mark, name in MARKS if mark in line), None)
+        if name:
+            found.append(Event(name, line.split()[0], dict(FIELD.findall(line)), line))
+    return found
+
+
+def named(name, among):
+    return [event for event in among if event.name == name]

@@ -1,9 +1,8 @@
 # For the scripts that move a machine, from the repository's root, after
-# `. scripts/servers`. What `went` gathers is in $log.*, for moves/report.py.
+# `. scripts/servers`: the network between the servers, and their machines.
 pool_port=7100
 vx() { scripts/cluster vx "$@"; }
 field() { python3 -c "import json,sys; print(json.load(sys.stdin).get('$1') or '')"; }
-now() { date -u '+%Y-%m-%d %H:%M:%S'; }
 
 # limit RATE: what the servers may send each other, both ways. The pool is not
 # slowed: here the first server has it, but it stands for storage that has a
@@ -44,42 +43,26 @@ make() {
     vx machine create "$disk" --name "$name" --json "$@" --command "$(cat "$program")" | field id
 }
 
-said() { "$1" run "sudo journalctl -u virtax-worker --since '$began UTC' -o cat --no-pager" | sed -E 's/\x1b\[[0-9;]*m//g'; }
-
-# during FAULT: has it happen once the machine runs there and pages still come.
-during() {
-    local workers="tcp -m multiport --ports 7202,7203,7402,7403"
-    for _ in $(seq 150); do
-        said "$target" | grep -q 'runs here before all' && break
-        sleep 1
+# forget NAME: ends the machines of that name, and their disks.
+forget() {
+    local id
+    for id in $(vx machine list --json | python3 -c "
+import json, sys
+print(*(m['id'] for m in json.load(sys.stdin)['machines'] if m.get('name') == '$1'))"); do
+        vx machine stop "$id" --wait > /dev/null 2>&1
+        vx machine remove "$id" --disks all > /dev/null || return 1
     done
-    echo "pages still come: $1"
-    case $1 in
-    # The server that is cut off ends the cut itself, whatever happens here.
-    cut) second run "for chain in INPUT OUTPUT; do sudo iptables -I \$chain -p $workers -j DROP; done; sleep 10
-        for chain in INPUT OUTPUT; do sudo iptables -D \$chain -p $workers -j DROP; done" ;;
-    restart-target) "$target" run 'sudo systemctl restart virtax-worker' ;;
-    restart-source) "$source" run 'sudo systemctl restart virtax-worker' ;;
-    esac
 }
 
-# move MACHINE LOG [FAULT]: to the server it is not on, until all of it is there.
-move() {
-    local machine=$1 fault=${3:-} from to; log=$2
-    [ -n "$machine" ] || { echo "there is no machine to move" >&2; return 1; }
-    from=$(vx machine get "$machine" --json | field on)
-    [ "$from" = one ] && to=two source=first target=second || { to=one source=second target=first; }
-    began=$(now) SECONDS=0
-    echo "$machine moves from $from to $to${fault:+, with $fault}"
-    [ -z "$fault" ] || during "$fault" & local faults=$!
-    perl -e 'alarm shift; exec @ARGV' "${GIVE_UP:-420}" scripts/cluster vx machine move "$machine" --to "$to" --wait > "$log.vx" 2>&1
-    echo "vx answered after $SECONDS s: $(tail -1 "$log.vx")"
-    wait $faults
-    for _ in $(seq 60); do
-        said "$target" > "$log.target"
-        grep -q 'runs here before all' "$log.target" || break
-        ! grep -qE 'every page of the moved machine is here|still to come are' "$log.target" || break
-        sleep 3
-    done
-    said "$source" > "$log.source"
+# both_alive: waits until virtax counts on both workers again.
+both_alive() {
+    for _ in $(seq 60); do [ "$(vx node list | grep -c alive)" = 2 ] && return; sleep 2; done
+    return 1
+}
+
+# make_writers [CREATE-OPTIONS...]: the id of a new machine of PROCS writers of
+# MIB MiB each.
+make_writers() {
+    make mover python:3-alpine moves/writer.py --command python3 --command -c --cpus "${PROCS:-4}" \
+        --memory "${MEMORY:-6G}" --env "PROCS=${PROCS:-4}" --env "MIB=${MIB:-1024}" "$@"
 }

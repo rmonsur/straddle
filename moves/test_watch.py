@@ -28,5 +28,16 @@ class Orders(unittest.TestCase):
         self.assertEqual(seen.rates, [])
 
 
+class Placement(unittest.TestCase):
+    def test_the_machine_is_shown_on_its_new_server_once_it_runs_there(self):
+        seen = watch.Seen(at="one")
+        watch.take_worker(seen, "the machine runs here before all of its memory came bytes=4194304", "two")
+        self.assertEqual((seen.at, seen.runs), ("one", False))
+        self.assertEqual(watch.progress(seen), [])
+        watch.take_worker(seen, "a moved machine runs here, as it was told", "two")
+        self.assertEqual((seen.at, seen.runs), ("two", True))
+        self.assertIn("4 MiB were still to come", watch.progress(seen)[0])
+
+
 if __name__ == "__main__":
     unittest.main()

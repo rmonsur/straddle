@@ -3,7 +3,7 @@
 # tables in it, while a client in another machine has one order after another
 # confirmed over one connection. Then every confirmed order must be there.
 #
-#   scripts/check-postgres RATE [FAULT]      as for scripts/check-move
+#   scripts/check-postgres RATE [FAULT]      as for scripts/check-move, and EXPECT
 #
 # The first time it makes both machines. Four jobs rewrite 3 GB of tables;
 # with JOBS=2 TABLES=40 in front, two rewrite 1.9 GB.
@@ -11,10 +11,10 @@ set -u
 cd "$(dirname "$0")/.." || exit 1
 . scripts/servers
 . moves/steps.sh
-rate=${1:?a rate, such as 1gbit, or off} fault=${2:-}
+rate=${1:?a rate, such as 1gbit, or off} fault=${2:-none}
 mkdir -p logs
 
-limit "$rate"
+limit "$rate" || { echo "the network could not be slowed" >&2; exit 1; }
 database=$(running database) client=$(running client)
 if [ -z "$database" ]; then
     sh=(--env POSTGRES_HOST_AUTH_METHOD=trust --env "JOBS=${JOBS:-4}" --env "TABLES=${TABLES:-64}" --command sh --command -c)
@@ -25,13 +25,7 @@ if [ -z "$database" ]; then
     [ -n "$database" ] && [ -n "$client" ] || exit 1
     sleep 60
 fi
-log="logs/postgres-$(date +%H%M%S)-$rate${fault:+-$fault}"
+log="logs/postgres-$(date +%m%d-%H%M%S)-$rate-$fault"
 echo "at most $rate between the servers"
-answers() { vx machine exec "$client" -- cat /tmp/orders; }
-answers > "$log.before"
-move "$database" "$log" "$fault" || exit 1
-answers > "$log.moved"
-sleep 5
-answers > "$log.orders"
-vx machine exec "$database" -- psql -U postgres -Atc 'select id from orders' > "$log.kept"
-python3 moves/report.py "$log" orders
+python3 moves/attempt.py "$database" "$log" "$rate" "${EXPECT:-late}" "$fault" "$client" || exit 1
+python3 moves/report.py "$log"
