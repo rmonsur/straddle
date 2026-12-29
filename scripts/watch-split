@@ -79,6 +79,11 @@ def column(side, began):
             f"{side['memory']} MiB of its memory", f"pages sent      {int(sent):>9,}", f"pages received  {int(received):>9,}"]
 
 
+def printable(line):
+    """A line of the guest's console without anything that steers a terminal."""
+    return "".join(letter for letter in COLOURS.sub("", line) if letter.isprintable()).strip()
+
+
 def padded(words, width):
     return words + " " * (width - len(COLOURS.sub("", words)))
 
@@ -118,8 +123,8 @@ def main():
                     began.setdefault(name, sides[name])
                 elif name == "console" and line is None:
                     ended = time.monotonic()
-                elif name == "console" and COLOURS.sub("", line).strip():
-                    said.append(COLOURS.sub("", line).strip())
+                elif name == "console" and printable(line):
+                    said.append(printable(line))
             draw(machine, sides, began, said)
             time.sleep(DRAWS_EVERY)
     finally:

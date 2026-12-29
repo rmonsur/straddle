@@ -2,6 +2,7 @@
 import unittest
 
 import watch
+import watch_drain
 
 
 class Graph(unittest.TestCase):
@@ -37,6 +38,20 @@ class Placement(unittest.TestCase):
         watch.take_worker(seen, "a moved machine runs here, as it was told", "two")
         self.assertEqual((seen.at, seen.runs), ("two", True))
         self.assertIn("4 MiB were still to come", watch.progress(seen)[0])
+
+
+class Drain(unittest.TestCase):
+    def test_tells_each_thing_once_and_in_order(self):
+        seen = watch_drain.Seen()
+        for name, line in (("boot", "boot aaaaaaaaaa"), ("member", "serving"), ("check", "mch_1 runs on two, which is drained"),
+                           ("log", "a moved machine runs here, as it was told id=mch_1"), ("member", "drained"), ("member", "drained"),
+                           ("log", "a machine that moved away still needs pages from here"), ("boot", "silent"), ("boot", "silent"),
+                           ("boot", "boot bbbbbbbbbb"), ("check", "PASS")):
+            watch_drain.TAKES[name](seen, line)
+        self.assertEqual(len(seen.told), 6)
+        self.assertEqual((seen.at, seen.member, seen.silent), ("one", "drained", False))
+        self.assertIn("is up again: boot aaaaaaaa was, bbbbbbbb is", seen.told[-1][1])
+        self.assertTrue(seen.ended)
 
 
 if __name__ == "__main__":

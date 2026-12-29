@@ -4,6 +4,8 @@
 #
 #   scripts/demo postgres [TITLE]   the one of scripts/check-postgres
 #   scripts/demo writers [TITLE]    the one of scripts/check-move
+#   scripts/demo drain              that one again: its server, the second, is
+#                                   drained and starts again at once
 set -eu
 cd "$(dirname "$0")/.."
 . scripts/servers
@@ -11,7 +13,11 @@ cd "$(dirname "$0")/.."
 case "${1:-}" in
 postgres) machine=$(running database) client=$(running client) title=${2:-A busy Postgres moves} ;;
 writers) machine=$(running mover) client=- title=${2:-Programs that rewrite 4 GiB without a pause move} ;;
-*) sed -n '5,6s/^# //p' "$0" >&2; exit 2 ;;
+drain)
+    machine=$(running mover)
+    [ -n "$machine" ] || { echo "no such machine runs: run scripts/check-move first" >&2; exit 1; }
+    exec python3 moves/watch_drain.py "$machine" 1gbit ;;
+*) sed -n '5,8s/^# //p' "$0" >&2; exit 2 ;;
 esac
 [ -n "$machine" ] && [ -n "$client" ] || { echo "no such machine runs: run its check first" >&2; exit 1; }
 from=$(vx machine get "$machine" --json | field on)
