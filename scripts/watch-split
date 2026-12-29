@@ -47,7 +47,9 @@ while at and os.path.exists(at):
         if "cpu" in name: cpus[name] = int(stat[40]) / os.sysconf("SC_CLK_TCK")
     said = re.sub(r"\x1b\[[0-9;]*m", "", text(log))
     counts = re.findall(r"faults=(\d+) sent=(\d+) received=(\d+) borrowed_mib=(\d+)", said)
-    memory = sum(os.stat(fd).st_blocks for fd in glob.glob(at + "/fd/*") if "memfd:virtax-memory" in os.readlink(fd)) // 2048
+    # One file may be open more than once.
+    files = {(s.st_dev, s.st_ino): s.st_blocks for s in (os.stat(fd) for fd in glob.glob(at + "/fd/*") if "memfd:virtax-memory" in os.readlink(fd))}
+    memory = sum(files.values()) // 2048
     print(json.dumps({"pid": int(at[6:]), "host": os.uname().nodename.split(".")[0], "cpus": cpus, "memory": memory,
                       "counts": counts[-1] if counts else None}), flush=True)
     time.sleep(0.5)

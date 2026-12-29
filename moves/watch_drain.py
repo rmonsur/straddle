@@ -21,7 +21,7 @@ SAID = (("a moved machine runs here, as it was told", "the machine runs on serve
         ("still needs pages from here", "server two is to shut down, and waits: it still has pages"),
         ("every page of the moved machine is here", "the last page is on server one"),
         ("the worker the machine moved to needs nothing more", "server two gives the memory back"))
-LOG = ["scripts/dev", "run", "sudo journalctl -u virtax-worker -f -n 0 -o cat | sed -u 's/\\x1b\\[[0-9;]*m//g' | grep --line-buffered "]
+LOG = ["scripts/dev", "run", "sudo journalctl -u virtax-worker -f -n 0 -o cat | sed -u 's/\\x1b\\[[0-9;]*m//g' | grep --line-buffered -e 'still needs pages from here' -e "]
 # Every line it reads comes from the server itself; the last boot said is the one it is in.
 BOOTS = ("while :; do STRADDLE_SERVER=dev2 scripts/dev run "
          "'while :; do echo boot $(cat /proc/sys/kernel/random/boot_id); sleep 1; done' 2> /dev/null; echo silent; sleep 2; done")

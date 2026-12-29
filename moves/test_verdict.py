@@ -137,6 +137,10 @@ class Drain(unittest.TestCase):
         self.assertEqual(self.status(alive=False), "INCOMPLETE")
         self.assertEqual(self.status(status=1), "FAIL")
 
+    def test_a_connection_that_the_restart_ended_is_no_failure_and_no_proof(self):
+        self.assertEqual(self.status(status=255), "PASS")
+        self.assertEqual(self.status(status=255, boot_after="a"), "INCOMPLETE")
+
     def test_a_server_that_went_down_before_the_last_page_had_gone_shows(self):
         self.assertEqual(self.status(went_down="T30"), "INCOMPLETE")
 

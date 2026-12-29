@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from journal import named
 
 PASS, EXPECTED_ABORT, INCOMPLETE, FAIL = "PASS", "EXPECTED_ABORT", "INCOMPLETE", "FAIL"
+CONNECTION_ENDED = 255
 EXITS = {PASS: 0, EXPECTED_ABORT: 0, FAIL: 1, INCOMPLETE: 3}
 LATE, ORDINARY, ABORT, HELD_UP = "late", "ordinary", "abort", "held-up"
 STAYS = (ABORT, HELD_UP)
@@ -148,7 +149,9 @@ def judge_drain(record, source):
     if reboot is None:
         return wrong, unshown
     released = [event.utc for event in named("release", source)]
-    if reboot.get("status") != 0:
+    # The restart may end the connection that asked for it. Whether there was
+    # one is for the server's boot to say.
+    if reboot.get("status") not in (0, CONNECTION_ENDED):
         wrong.append("the restart of the server could not be asked for")
     if not reboot.get("boot_after") or reboot["boot_after"] == reboot.get("boot_before"):
         unshown.append("that the server started again")
