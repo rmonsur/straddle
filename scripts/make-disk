@@ -1,9 +1,14 @@
 #!/bin/bash
 # On the first server: makes the disk of a machine on two servers, a file that
 # holds Debian with a compiler and SQLite. `make-disk [NAME] [SIZE]`; then give
-# a machine the label straddle.disk=NAME.
+# a machine the label straddle.disk=NAME. It leaves a disk of that name alone,
+# with whatever a machine wrote to it, unless REPLACE=yes is in front.
 set -euo pipefail
 name=${1:-debian} size=${2:-4G} disks=/var/lib/virtax/straddle
+if sudo test -e "$disks/$name" && [ "${REPLACE:-}" != yes ]; then
+    echo "there is a disk $disks/$name already: REPLACE=yes makes it anew, and what is on it is lost" >&2
+    exit 1
+fi
 here=$(cd "$(dirname "$0")/.." && pwd)
 root=$(mktemp -d)
 trap 'sudo rm -rf "$root"' EXIT

@@ -7,11 +7,15 @@
 #   fill    has one program use more memory than either server's half
 #   refuse  asks for machines that cannot be
 #   disk    compiles and keeps a database on a disk, which outlives a stop
-#           (it must have been made, with scripts/make-disk)
+#           (made with scripts/make-disk, on the first server)
 set -u
 cd "$(dirname "$0")/.." || exit 1
 . scripts/servers
 mkdir -p logs/vx
+# This also puts vx and its key on the first server.
+scripts/cluster vx node list > /dev/null || { echo "no cluster answers: see docs/setup.md" >&2; exit 1; }
+STRADDLE_SERVER=dev scripts/dev run 'sudo test -e /var/lib/virtax/straddle/debian' ||
+    { echo "no disk for its last part: scripts/dev run 'bash straddle/scripts/make-disk'" >&2; exit 1; }
 one=$(public dev) two=$(public dev2) api=$(private dev)
 # One connection to each server for the whole check.
 connections=$(mktemp -d)

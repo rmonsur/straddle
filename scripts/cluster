@@ -6,7 +6,8 @@
 # `cluster check`  virtax-install's own dry run
 # `cluster up`     installs virtax's release with virtax-install
 # `cluster ours`   puts our worker, vmm, host module and guest in place of the
-#                  release's, and ends the machines that run
+#                  release's, and ends the machines that run. STRADDLE_LATE=false
+#                  in front leaves late pages off, as they are without a setting
 # `cluster stock`  puts the release's back, to measure them
 # `cluster vx ...` runs vx on the first server
 # `cluster down`   stops virtax on both servers
@@ -22,7 +23,7 @@ releases=https://storage.googleapis.com/virtax-releases
 release=0.1.23
 pool_port=7100 pool_size=200G
 # The directory of ~/build on the first server whose worker and vmm are ours.
-our_build=${STRADDLE_BUILD:-release}
+our_build=${STRADDLE_BUILD:-release} our_late=${STRADDLE_LATE:-true}
 subsystem=nqn.2026-12.straddle:pool
 host_one=nqn.2026-12.straddle:one host_two=nqn.2026-12.straddle:two
 # Every node needs an address of its own; only the first server uses this one.
@@ -188,7 +189,7 @@ ours() {
         cp kernel/bzImage initramfs ours/straddle/ &&
         cp virtax-straddle/installer/node/systemd/virtax-worker.service.d/late.conf ours/ && tar -czf - ours' | second run 'tar -xzf -'
     # shellcheck disable=SC2016
-    place ours 'insmod ours/virtax_host.ko' '/^move_late/d; s/^\[own\]$/&\nmove_late = true/' '
+    place ours 'insmod ours/virtax_host.ko' '/^move_late/d; s/^\[own\]$/&\nmove_late = '"$our_late"'/' '
         kernel=$(systemctl show virtax-worker -p ExecStart --value | grep -oE -- "--kernel [^ ]+" | cut -d" " -f2)
         [ -f "$kernel" ] || { echo "the worker names no kernel"; exit 1; }
         install -d "$(dirname "$kernel")/straddle"
@@ -225,5 +226,5 @@ stock) stock ;;
 wipe) wipe ;;
 vx) shift; run_vx "$@" ;;
 down) for server in first second; do $server run "sudo systemctl stop 'virtax-*'"; done ;;
-*) sed -n '4,13s/^# //p' "$0" >&2; exit 2 ;;
+*) sed -n '4,16s/^# //p' "$0" >&2; exit 2 ;;
 esac

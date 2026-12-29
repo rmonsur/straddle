@@ -2,7 +2,7 @@
 
 You need two servers with Intel processors that offer KVM, on one private network, and a computer of your own to work from. This guide uses two virtual machines at Google Cloud, which is what the scripts expect. [Other servers](#other-servers) says what to change.
 
-On your own computer: `gcloud` (logged in), `ssh`, `rsync`, `jq`, `curl`, and both repositories side by side:
+On your own computer: `gcloud` (logged in), `ssh`, `rsync`, `jq`, `curl`, `python3` (3.9 or later) and `perl`, and both repositories side by side:
 
 ```text
 somewhere/straddle          this repository
@@ -84,11 +84,14 @@ scripts/check-two-servers                                     # two CPUs on two 
 
 ## 5. A cluster
 
+Use servers that hold nothing else: `up` installs virtax on both, and `ours` and `stock` end every machine that runs.
+
 ```bash
 scripts/cluster pool    # the disk both workers share: a sparse file on dev, over NVMe/TCP
 scripts/cluster up      # virtax's own installer puts release 0.1.23 on both servers
 scripts/cluster ours    # puts our worker, VMM and guest in place of the release's
-scripts/check-vx        # a machine's whole life on two workers, about two minutes
+scripts/dev run 'bash straddle/scripts/make-disk'    # Debian on a disk, for the last part of check-vx
+scripts/check-vx        # a machine's whole life on two workers, about four minutes
 ```
 
 Then use it yourself:
@@ -99,9 +102,37 @@ scripts/cluster vx machine create "$disk" --kind efi --cpus 2 --memory 1G --on o
 scripts/cluster vx machine list
 ```
 
-For the console, log in to `dev` (`ssh -t`, with the key from `.cloud`) and run `vx machine console MACHINE` there, with `VIRTAX_API` set to the private address of `dev` and `VIRTAX_API_KEY` to what is in `~/.vx-key`.
+For the console, log in to `dev` with `ssh -t` and the key from `.cloud`. `scripts/cluster vx` has put `vx` and its key there:
 
-After a server was stopped and started, the shared disk, the extra address of `dev` and our host module are gone. Bring them back, then virtax:
+```bash
+export VIRTAX_API=$(hostname -I | cut -d' ' -f1) VIRTAX_API_KEY=$(cat ~/.vx-key)
+~/.local/bin/vx machine console MACHINE
+```
+
+## 6. Moves that finish
+
+Each of these makes its machines the first time, says `PASS`, `FAIL` or `INCOMPLETE` with the reason, and exits with 0 only when everything it wants to see is there. They slow the network between the servers to the rate given.
+
+```bash
+scripts/check-move 1gbit                             # programs that rewrite 4 GiB, about four minutes
+scripts/check-move 1gbit cut                         # and with the network cut on the way
+scripts/check-postgres 1gbit                         # a busy Postgres, with a client connected
+scripts/check-drain 1gbit                            # the server of the first machine, taken out of service
+scripts/check-drain 1gbit reboot                     # and started again at once: the machine must be on two
+```
+
+virtax as released, for comparison. Putting it in place ends every machine, so the checks make new ones; remove the old ones first:
+
+```bash
+scripts/cluster vx machine list                      # then `scripts/cluster vx machine remove ID --disks all`
+scripts/cluster stock
+EXPECT=abort scripts/check-move 1gbit                # says EXPECTED_ABORT, and exits with 0
+EXPECT=held-up scripts/check-drain 1gbit             # tries for ten minutes
+```
+
+`JOBS`, `TABLES`, `PROCS` and `MIB` count only when a machine is made: a running `database` or `mover` is used as it is. To take the limit off the network again: `bash -c '. scripts/servers; . moves/steps.sh; limit off'`.
+
+After a server was stopped or started again, the shared disk, the extra address of `dev` and our host module are gone. Bring them back, then virtax:
 
 ```bash
 scripts/cluster pool

@@ -31,7 +31,7 @@ virtax runs a machine on one server. What we added:
 - **In the fork's VMM,** `worker/vmm/src/vm/straddle/`: makes a VMM one side of a machine. It shares the memory, carries interrupts and device accesses, starts the second CPU, and keeps its clock at the first's.
 - **In the fork's worker,** `worker/bin/src/work/straddle.rs`: starts a machine on two workers from a label.
 
-The rest of the fork is virtax 0.1.23 as released, but for the few lines that call these. `git diff 5e2917f34` there shows all of it.
+The fork also holds the [moves that finish](moves.md), which have nothing to do with these. The rest is virtax 0.1.23 as released, but for the few lines that call either. `git diff 5e2917f34` there shows all of it.
 
 ## How it works
 
