@@ -12,6 +12,7 @@ import queue
 import re
 import subprocess
 import sys
+import textwrap
 import threading
 import time
 from dataclasses import dataclass, field
@@ -19,7 +20,7 @@ from dataclasses import dataclass, field
 DRAWS_EVERY = 0.2
 BEFORE_THE_MOVE = 10
 AFTER_THE_MOVE = 12
-MOST_ROUNDS = 7
+MOST_ROUNDS = 6
 WIDTH = 74
 BARS = " ▁▂▃▄▅▆▇█"
 BOLD, DIM, GREEN, RED, BLUE, END = "\033[1m", "\033[2m", "\033[32m", "\033[31m", "\033[36m", "\033[0m"
@@ -118,7 +119,7 @@ def progress(seen):
     lines = [f"  round {n + 1}: {sent:5} MiB sent in {took:4.1f} s, and {left:5} MiB written meanwhile"
              for n, sent, took, left in seen.rounds[-MOST_ROUNDS:]]
     if seen.off:
-        return [*lines, f"  {RED}{BOLD}called off:{END} {seen.off[:WIDTH - 14]}"]
+        return [*lines, f"  {RED}{BOLD}called off:{END}", *(f"    {part}" for part in textwrap.wrap(seen.off, WIDTH - 4)[:3])]
     if seen.runs and seen.coming:
         lines.append(f"  {GREEN}{BOLD}it runs on server {seen.at}{END}; {seen.coming} MiB were still to come as it began"
                      + (f", {seen.came}" if seen.came else ""))
