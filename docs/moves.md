@@ -28,6 +28,7 @@ The module lays a page only if it is still late, so a page that comes twice neve
 - **Either worker is started again:** the machine runs on. Both workers keep a note of the unfinished move, and go on with it.
 - **Either server is lost before the last page came:** the machine is lost, since its memory is on both. This is the price of moving this way, and why it is used only where a move would otherwise not happen. A capture, a hibernation and another move of the machine wait until all of its memory is there.
 - **The pages are lost for good:** the machine cannot go on, but it can be stopped as any other, and started again from its disk. An old server that was started again answers that it no longer has the pages.
+- **The old worker dies in one short moment:** it writes down that it owes pages just after the cluster has agreed the switch. A worker killed between the two forgets it, and the machine is lost. We have not seen it, but nothing rules it out. [The proposal](drain-proposal.md) closes it.
 
 ## Taking a server out of service
 
@@ -47,13 +48,24 @@ So a server that is shut down or started again in the normal way now waits until
 - It does not help when the power is cut, or the server is switched off by force. Wait for `every page of the moved machine is here` in the log of the other server's worker first.
 - `scripts/cluster ours` puts the file in place. virtax's own installer does not.
 
-The proper place for this is virtax's control node, which would call the server drained only once the last page has gone. That changes the rules that all nodes of a cluster agree on, and a cluster with new rules cannot go back to a released virtax. We left that to virtax.
+The proper place for this is virtax's control node, which would call the server drained only once the last page has gone. That changes the rules that all nodes of a cluster agree on, and a cluster with new rules cannot go back to a released virtax. We have not built it, but have [written down how it could be done](drain-proposal.md).
 
 ## Try it
 
-`scripts/check-move 1gbit` slows the network between the two servers to 1 Gbit/s and moves a machine that rewrites 4 GiB as fast as it can. The programs in it check every page they wrote, and the check fails if one is wrong or if the machine started again. Add `cut`, `restart-target` or `restart-source` to break something on the way.
+`scripts/check-move 1gbit` slows the network between the two servers to 1 Gbit/s and moves a machine that rewrites 4 GiB as fast as it can. The programs in it check every page they wrote. Add `cut`, `restart-target` or `restart-source` to break something on the way.
 
 `scripts/check-drain 1gbit` then takes the server that this machine runs on out of service, and puts it back. With `reboot` it starts the server again as soon as virtax calls it drained. The machine must be on the second server for that.
+
+The checks say one of four things, and exit with 0 only for the first two:
+
+| | |
+|---|---|
+| `PASS` | The logs of both servers show the whole of this one attempt: the switch, every page there, and the old server told that it may let go. The machine did not start again. Each program in it went on, and has read all of its memory back since. What was to break did break, while pages were still coming |
+| `EXPECTED_ABORT` | The move was to be called off, as virtax does it, and was. The machine runs on where it was |
+| `INCOMPLETE` | Something of this does not show. That is no success, and no proof of a fault either |
+| `FAIL` | Something went wrong: a wrong page, a lost order, a machine that started again, or another end than the one expected |
+
+What a check read is kept, and `python3 moves/report.py LOG` gives its verdict again without a server. Our runs are in [evidence/](../evidence/README.md).
 
 ## Where it is
 

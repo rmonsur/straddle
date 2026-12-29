@@ -1,0 +1,39 @@
+#!/bin/bash
+# From your own computer, with our build on the cluster: the same program in a
+# machine whose two CPUs are on two servers, and in an ordinary virtax machine
+# with two CPUs on the first server. One after the other, RUNS times each (3).
+#
+#   scripts/compare-split
+#
+# It prints how long two CPUs took and how much faster that was than one. The
+# ordinary machine boots virtax's own kernel, the other ours, which is the same
+# version with our patch.
+set -eu
+cd "$(dirname "$0")/.."
+. scripts/servers
+. moves/steps.sh
+runs=${RUNS:-3} name=compared
+log="logs/split-$(date +%m%d-%H%M%S)"
+mkdir -p logs
+trap 'forget $name' EXIT
+
+disk=$(vx disk create 1G --name $name --json | field id)
+for _ in $(seq 30); do is_ready "$disk" && break; sleep 1; done
+split=$(vx machine create "$disk" --kind efi --name $name --cpus 2 --memory 1G --on one --label straddle.with=one,two --json | field id)
+ordinary=$(make $name alpine:3 <(echo 'sleep infinity') --cpus 2 --memory 1G --on one --command sh --command -c)
+[ -n "$split" ] && [ -n "$ordinary" ] || { echo "a machine was not made" >&2; exit 1; }
+key="export VIRTAX_API=$(private dev) VIRTAX_API_KEY=\$(cat .vx-key) PATH=\$PATH:\$HOME/.local/bin"
+for _ in $(seq 60); do vx machine exec "$ordinary" -- true > /dev/null 2>&1 && break; sleep 1; done
+first run "$key; vx machine exec $ordinary --input -- sh -c 'cat > /straddle-work && chmod +x /straddle-work' < straddle-work"
+
+results_of() { tr -d '\r' < "$1" | grep -oE '(one processor counts the primes in [0-9.]+s|[0-9.]+ times as fast|664579 primes, 40000 adds, 4000 locked adds)'; }
+for ((run = 1; run <= runs; run++)); do
+    first run "$key; python3 straddle/scripts/type-on-console 120 $split straddle-work" > "$log.two-servers.$run"
+    vx machine exec "$ordinary" -- /straddle-work > "$log.one-server.$run" 2>&1
+done
+for kind in one-server two-servers; do
+    for ((run = 1; run <= runs; run++)); do
+        echo "$kind, run $run: $(results_of "$log.$kind.$run" | paste -sd ';' -)"
+        grep -q '664579 primes, 40000 adds, 4000 locked adds' "$log.$kind.$run" || { echo "FAIL see $log.$kind.$run"; exit 1; }
+    done
+done
