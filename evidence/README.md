@@ -4,7 +4,7 @@ What our checks read from the servers, for anyone to judge again. It needs Pytho
 
 ```bash
 python3 moves/evidence.py check                # the verdict on each run of 30 December, from its own lines
-python3 evidence/2026-12-28/replay.py --step   # the runs of 28 December
+python3 evidence/2026-12-28/replay.py          # the runs of 28 December; --step waits for Enter after each
 ```
 
 ## 30 December
@@ -25,6 +25,18 @@ python3 evidence/2026-12-28/replay.py --step   # the runs of 28 December
 **The run that failed in `before-the-fix/`** did so twice over. One of our scripts was edited while it ran, so `vx` did not end well: that is what the verdict names. But its times also showed a real fault. After the new server's worker had started again, programs waited up to 36 s for a page, where 2 s is usual, because the pages they waited for were no longer asked for first. [Commit 7c8878683](https://github.com/rmonsur/virtax-straddle/commit/7c8878683) mends that, and all other runs are with it.
 
 Set 2 of `compared/` was broken off when the laptop that ran the check lost its power, and was made again from the start; the one move of it that had ended is in there as well. We also stopped one move with the earlier build ourselves, once its fault was found. No other run of the day is left out.
+
+## The tests of the changed virtax
+
+Run on 30 December on the first server, at commit [`7c8878683`](https://github.com/rmonsur/virtax-straddle/commit/7c8878683) of the fork, with Linux 7.0.0-1022-gcp and Rust 1.100.1. The ignored ones are virtax's own, which it ignores as well:
+
+| In the fork | Passed | Failed | Ignored |
+|---|---|---|---|
+| `cargo test --locked -p virtax-worker --bins` | 1094 | 0 | 16 |
+| `cargo test --locked -p virtax-vmm --lib` | 242 | 0 | 61 |
+| `cargo test --locked -p virtax-cluster --lib` | 1167 | 0 | 12 |
+| `worker/kernel/try/in-vm`: the host module, in a virtual machine | 119 | 0 | 0 |
+| `cargo clippy --locked --all-targets -- -D warnings` for these three | clean | | |
 
 ## What a run holds
 
