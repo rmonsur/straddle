@@ -46,12 +46,22 @@ class Drain(unittest.TestCase):
         for name, line in (("boot", "boot aaaaaaaaaa"), ("member", "serving"), ("check", "mch_1 runs on two, which is drained"),
                            ("log", "a moved machine runs here, as it was told id=mch_1"), ("member", "drained"), ("member", "drained"),
                            ("log", "a machine that moved away still needs pages from here"), ("boot", "silent"), ("boot", "silent"),
+                           ("log", "every page of the moved machine is here id=mch_1"), ("boot", "silent"), ("boot", "silent"),
                            ("boot", "boot bbbbbbbbbb"), ("check", "PASS")):
             watch_drain.TAKES[name](seen, line)
-        self.assertEqual(len(seen.told), 6)
+        self.assertEqual(len(seen.told), 7)
         self.assertEqual((seen.at, seen.member, seen.silent), ("one", "drained", False))
         self.assertIn("is up again: boot aaaaaaaa was, bbbbbbbb is", seen.told[-1][1])
         self.assertTrue(seen.ended)
+
+    def test_a_server_that_closed_its_logins_is_not_down_while_it_still_has_pages(self):
+        seen = watch_drain.Seen()
+        for name, line in (("boot", "boot aaaaaaaaaa"), ("check", "mch_1 runs on two, which is drained"), ("member", "drained"), ("boot", "silent")):
+            watch_drain.TAKES[name](seen, line)
+        self.assertEqual((seen.told[-1][1], watch_drain.stands(seen)[0]), (watch_drain.WAITS, "shutting down, and waits"))
+        watch_drain.take_log(seen, "every page of the moved machine is here id=mch_1")
+        watch_drain.take_boot(seen, "silent")
+        self.assertEqual((seen.told[-1][1], watch_drain.stands(seen)[0]), (watch_drain.DOWN, "down"))
 
 
 if __name__ == "__main__":

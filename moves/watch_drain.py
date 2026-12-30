@@ -14,12 +14,14 @@ import time
 
 import servers
 import watch
-from watch import BOLD, DIM, END, GREEN, RED
+from watch import BLUE, BOLD, DIM, END, GREEN, RED
 
 STAYS = 10
+WAITS = "server two shuts down, but waits: it still has pages"
+LAST, DOWN = "the last page is on server one", "server two goes down"
 SAID = (("a moved machine runs here, as it was told", "the machine runs on server one"),
-        ("still needs pages from here", "server two is to shut down, and waits: it still has pages"),
-        ("every page of the moved machine is here", "the last page is on server one"),
+        ("still needs pages from here", WAITS),
+        ("every page of the moved machine is here", LAST),
         ("the worker the machine moved to needs nothing more", "server two gives the memory back"))
 LOG = ["scripts/dev", "run", "sudo journalctl -u virtax-worker -f -n 0 -o cat | sed -u 's/\\x1b\\[[0-9;]*m//g' | grep --line-buffered -e 'still needs pages from here' -e "]
 # Every line it reads comes from the server itself; the last boot said is the one it is in.
@@ -35,8 +37,11 @@ class Seen:
         self.at, self.member, self.boot, self.first_boot, self.silent = "two", "serving", "", "", False
         self.told, self.verdict, self.ended = [], [], 0.0
 
+    def has_told(self, words):
+        return words in [said for _, said in self.told]
+
     def tell(self, words):
-        if words not in [said for _, said in self.told]:
+        if not self.has_told(words):
             self.told.append((time.monotonic() - self.asked, words))
 
 
@@ -51,8 +56,9 @@ def take_member(seen, line):
 def take_boot(seen, line):
     word, _, boot = line.strip().partition(" ")
     if word == "silent":
-        if seen.asked and seen.first_boot and not seen.silent:
-            seen.tell("server two is down")
+        # Logins end as the shutdown begins, long before the server is off.
+        if seen.first_boot and seen.member == "drained":
+            seen.tell(DOWN if seen.has_told(LAST) else WAITS)
         seen.silent = True
         return
     seen.first_boot = seen.first_boot or boot
@@ -83,8 +89,16 @@ def take_check(seen, line):
 TAKES = {"member": take_member, "boot": take_boot, "log": take_log, "check": take_check}
 
 
+def stands(seen):
+    """What server two is, and the colour to say it in."""
+    if not (seen.silent and seen.member == "drained"):
+        return seen.member, ""
+    return ("down", RED) if seen.has_told(DOWN) else ("shutting down, and waits", BLUE)
+
+
 def draw(seen):
-    member = f"{RED}down{END}{'':28}" if seen.silent and seen.asked else f"{seen.member:<32}"
+    words, colour = stands(seen)
+    member = f"{colour}{words:<32}{END}"
     rows = [f"  {BOLD}A server is drained, and starts again at once{END}   {DIM}{time.monotonic() - seen.began:4.0f} s{END}", "",
             *watch.boxes(seen.at, "[ 4 programs, 4 GiB ]", ""), f"  {'':38}{member}", "",
             *(f"  {when:4.0f} s  {what}" for when, what in seen.told), "", *(f"  {line}" for line in seen.verdict)]
