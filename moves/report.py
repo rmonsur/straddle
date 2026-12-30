@@ -107,6 +107,7 @@ def report(log):
     source, target = (events(text(log, side), record["machine"]) for side in ("source", "target"))
     found = check(record, log)
     lines = [*tell_rounds(source), *tell_pages(target), *tell_fault(record), *tell_drain(record, source), *found.lines,
+             *([f"NOT COMPARABLE: these machines ran as well: {', '.join(record['beside'])}"] if record.get("beside") else []),
              *(f"an older record, which does not hold {what}" for what in verdict.older(record))]
     return lines, verdict.judge(record, source, target, found)
 

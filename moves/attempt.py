@@ -127,7 +127,7 @@ def main():
     kept = Kept(log)
     record = begin(machine, rate, expected)
     program = programs.Orders(machine, client) if client else programs.Writers(machine)
-    record.update(program=program.kind, fault_asked=fault)
+    record.update(program=program.kind, fault_asked=fault, beside=servers.beside(machine, client))
     cursors = record["cursors"]
     kept.keep("before", program.read())
     print(f"{machine} moves from {record['from']} to {record['to']}{f', with {fault}' if fault else ''}", flush=True)

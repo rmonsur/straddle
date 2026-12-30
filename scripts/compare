@@ -33,7 +33,8 @@ for ((set = from_set; set <= sets; set++)); do
         [ "$expect" != skip ] || continue
         echo "== set $set, $build, $rate: is to end as $expect"
         machine=
-        put_in_place "$build" && forget mover && machine=$(make_writers --on one) && sleep 20
+        # virtax starts every other machine again, and it would take from the same processors.
+        put_in_place "$build" && forget mover && nothing_runs && machine=$(make_writers --on one) && sleep 20
         last=$(ls -t logs/move-*.json 2> /dev/null | head -1)
         MACHINE=${machine:-none} BUILD=$build SET=$set EXPECT=$expect scripts/check-move "$rate"
         status=$? record=$(ls -t logs/move-*.json 2> /dev/null | head -1)

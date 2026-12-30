@@ -59,6 +59,15 @@ print(*(m['id'] for m in json.load(sys.stdin)['machines'] if m.get('name') == '$
     done
 }
 
+# nothing_runs: says which machine runs all the same.
+nothing_runs() {
+    local left
+    left=$(vx machine list --json | python3 -c "
+import json, sys
+print(*(m.get('name') or m['id'] for m in json.load(sys.stdin)['machines'] if m.get('phase') != 'stopped'))") || return 1
+    [ -z "$left" ] || { echo "other machines are there, remove them first: $left" >&2; return 1; }
+}
+
 # both_alive: waits until virtax counts on both workers again.
 both_alive() {
     for _ in $(seq 60); do [ "$(vx node list | grep -c alive)" = 2 ] && return; sleep 2; done

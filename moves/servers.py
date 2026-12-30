@@ -83,6 +83,12 @@ def asked(*words):
     return {}
 
 
+def beside(*ours):
+    """The names of all other machines that run: they take from the same processors."""
+    listed = asked("machine", "list").get("machines", [])
+    return sorted(m.get("name") or m["id"] for m in listed if m.get("phase") == "running" and m["id"] not in ours)
+
+
 def shape(name):
     """What the machine is: its processors, its memory, and the image it runs."""
     is_now = asked("machine", "get", name).get("shape") or {}

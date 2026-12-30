@@ -86,7 +86,7 @@ def main():
     server, program = record["from"], programs.Writers(machine)
     if "reboot" in sys.argv[6:] and server != "two":
         sys.exit("it runs on the first server: move it to the second")
-    record.update(program=program.kind, reboot_asked="reboot" in sys.argv[6:])
+    record.update(program=program.kind, reboot_asked="reboot" in sys.argv[6:], beside=servers.beside(machine))
     cursors = record["cursors"]
     kept.keep("before", program.read())
     print(f"{machine} runs on {server}, which is drained", flush=True)
