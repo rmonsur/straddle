@@ -1,0 +1,20 @@
+PASS mch_b30214bd47775d33f56a runs
+PASS refused: has 2 processors, not 4
+PASS refused: the cluster has no worker nobody
+PASS refused: the worker the machine is on already
+PASS a machine placed on worker two has its second side on worker one
+PASS nproc 2,1.68 times as fast
+PASS its second side is on the other server
+PASS the second server really holds 508 MiB of it
+PASS its second side was killed: vx says stopped after 5 s
+PASS the network was cut for 3 s, and it went on
+PASS one program fills 640 MiB, more than either server's half
+PASS a reboot of the guest ends both sides
+PASS started again, nproc 2
+PASS started after it, nproc 2
+PASS a pause is refused, and it still runs
+PASS stopped on both servers in 2 s
+PASS removed
+PASS Debian boots from a disk, compiles, and its second processor writes a database
+PASS the network stayed cut: both sides ended after 15 s
+PASS the database is there after a stop and a start

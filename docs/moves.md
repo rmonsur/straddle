@@ -38,8 +38,8 @@ With the four programs that rewrite 4 GiB, over 1 Gbit/s:
 
 | | virtax 0.1.23 | with late pages |
 |---|---|---|
-| Drained | not after 2 h 18 min, when we stopped it: 37 moves of about 220 s each, all called off | after 89 s to 97 s, four of four times |
-| Every page on the other server | | 26 s to 33 s after that |
+| Drained | not after 2 h 18 min, when we stopped it: 37 moves of about 220 s each, all called off | after 93 s to 96 s, four of four times |
+| Every page on the other server | | 28 s to 32 s after that |
 
 **virtax says "drained" too early here.** It does so as soon as no machine runs on the server, and does not know that one may still need pages from it. On 28 December we started the server again at that moment, and the machine was lost.
 

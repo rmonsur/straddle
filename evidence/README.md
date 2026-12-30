@@ -3,11 +3,34 @@
 What our checks read from the servers, for anyone to judge again. It needs Python 3.9 and nothing else: no server, no network.
 
 ```bash
-python3 moves/evidence.py check                # the verdict on each run of 30 December, from its own lines
+python3 moves/evidence.py check                # the verdict on each run of 30 December
 python3 evidence/2026-12-28/replay.py          # the runs of 28 December; --step waits for Enter after each
 ```
 
-## 30 December
+## 30 December, the second series
+
+`2026-12-30-second/` is what the README's numbers are from. We had made the checks stricter, and then ran everything again with them:
+
+| Directory | What | Verdicts |
+|---|---|---|
+| `compared/` | The four programs that rewrite 4 GiB, moved from server one to two over 1 Gbit/s with virtax 0.1.23 (`stock`), our build with late pages off (`off`) and with them on (`on`): three sets, in changing order | `EXPECTED_ABORT` for stock and off, `PASS` for on |
+| `faster/` | The same once over 2.5 Gbit/s. All three moved the ordinary way | `PASS` |
+| `faults/` | With late pages: nothing broken, either worker started again, and the network cut, twice | `PASS` |
+| `drain/` | Its server drained once, and drained and started again at once three times. The last of these is the one in the video | `PASS` |
+| `postgres/` | A Postgres with a client: there and back with ours, and called off by virtax 0.1.23 | `PASS`, `PASS`, `EXPECTED_ABORT` |
+| `split/` | One program in a machine on two servers and in an ordinary one, three times each. What `scripts/check-vx` said. And what `scripts/watch-split` showed of two such machines that ran at once | |
+| `spoiled/` | Seven runs that we do not count, see below | |
+
+**`spoiled/`** holds mistakes of ours in how the runs were set up, and no number in the README's tables is from there:
+
+- Two moves of the Postgres ran with late pages off, because the build before it in the series was still in place. It moved the ordinary way in 139 s, and on the way back was called off after 206 s, with no order lost. Their verdict is `FAIL`, since late pages were what we had told the check to expect. So virtax can sometimes move this Postgres by itself.
+- Four drains and one move over 2.5 Gbit/s ran while a database left over from before took from the same processors. A record now names the other machines that ran, and `scripts/compare` does not start beside any.
+
+All seven were made again. An eighth, the second move of that 2.5 Gbit/s set, we stopped when we noticed the database; it has no record to judge. No other run of this series is left out.
+
+## 30 December, the first series
+
+`2026-12-30/`, with builds from earlier that day:
 
 | Directory | What | Verdicts |
 |---|---|---|

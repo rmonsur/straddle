@@ -1,0 +1,3 @@
+postgres-1230-125438-1gbit-none	PASS	6cbe72bfc2bc676f
+postgres-1230-130004-1gbit-none	PASS	3ecaee3fad105f5b
+postgres-1230-141416-1gbit-none	EXPECTED_ABORT	e1dc4d8a6bc3872f

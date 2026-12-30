@@ -1,0 +1,21 @@
+  One Linux, on two servers   mch_cf89a8184e94841db40b
+
+  server one                            server two
+  dev: virtax-vmm, process 14550        dev2: virtax-vmm, process 9783
+  virtax-cpu-1 ran   4.4 s              virtax-cpu-0 ran  16.3 s
+  506 MiB of its memory                 519 MiB of its memory
+  pages sent         44,291             pages sent         42,050
+  pages received     42,050             pages received     44,291
+
+  its console
+  BusyBox v1.37.0 (Ubuntu 1:1.37.0-7ubuntu1) built-in shell (ash)
+  Enter 'help' for a list of built-in commands.
+  straddle#
+  straddle-work
+  straddle-work: one processor counts the primes in 6.58s
+  straddle-work: processor 0 searched 5000000 numbers
+  straddle-work: processor 1 searched 5000000 numbers
+  straddle-work: one processor counts the primes in 6.61s
+  straddle-work: 2 processors count them in 4.66s, 1.41 times as fast
+  straddle-work: 2 threads, 664579 primes, 40000 adds, 4000 locked adds, 5.1s
+  straddle#

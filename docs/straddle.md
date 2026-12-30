@@ -109,12 +109,14 @@ Both, because `--on` holds for the first start only: the cluster may start the m
 
 The program on the one console found 664,579 primes with a thread on each CPU, and its counters lost none of 40,000 atomic adds and 4,000 under a lock.
 
+With two such machines running at once, it told their VMMs apart, and what one side of each had sent was what its other side had received. [Both screens are kept](../evidence/README.md).
+
 `scripts/compare-split` runs the same program in an ordinary virtax machine with two CPUs on the first server. Three runs each, one after the other:
 
 | | One CPU | Two CPUs, against one |
 |---|---|---|
-| Ordinary machine, one server | 5.6 s | 1.96, 1.97 and 1.97 times as fast |
-| Machine on two servers | 6.1 s | 1.68, 1.55 and 1.68 times as fast |
+| Ordinary machine, one server | 5.6 s | 1.94, 1.96 and 1.96 times as fast |
+| Machine on two servers | 6.3 s | 1.62, 1.62 and 1.75 times as fast |
 
 The ordinary machine boots virtax's own kernel, the other the same version with our patch. This program keeps to its own memory, which is the best case for two servers; [compressing files](#a-disk) is a bad one.
 
@@ -131,7 +133,7 @@ The first server's VMM serves the disk and touches the guest's memory as the fir
 
 `scripts/cluster` makes such a cluster of two servers, from your own computer: `pool`, then `up`, which runs virtax's own installer, then `ours`, which puts our worker, VMM and guest in place of the release's. It pins virtax 0.1.23, the release the fork is merged with: our worker would do nothing in a cluster of a later one whose rules it does not know.
 
-`scripts/check-vx` goes through the life of such machines, all at the same time. Everything passed on 27 December, twice, and again on 28 December with the disk part added. The numbers are of the first day:
+`scripts/check-vx` goes through the life of such machines, all at the same time. Everything passed on 27 December, twice, again on 28 December with the disk part added, and twice on 30 December. The numbers are of the first day:
 
 - `nproc` is 2, and the prime count was 1.58 and 1.26 times as fast on both CPUs as on one.
 - One program filled 640 MiB and read it back right, more than the 512 MiB either server is home to. Writing took 42 seconds and reading 21.
