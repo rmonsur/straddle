@@ -22,6 +22,14 @@ virtax has the right place for this since its fourteenth rules, which came after
 4. **A way out when the pages are lost.** If `from` is found dead while the record stands, the machine cannot go on: the cluster says so on the machine, clears the record, and the dead worker is drained as it is today.
 5. **A new number of rules.** Workers of a build before it do not know the change, so late moves stay off until the whole cluster has been raised.
 
+## Who may say it, and what comes back after a restart
+
+- **Only the worker that the machine is placed on may release it.** The control node takes `Released` only over the connection of the node that the record's machine is on now, and only if the attempt is the record's. From any other node, `from` among them, it is refused and logged: the old worker cannot know that a page it sent was laid.
+- **The new worker started again:** it has the attempt in its own `held.json`, asks for the pages that are missing, and sends `Released` after the last. If it stopped between the last page and the answer, it finds the memory whole and sends it again. The change is safe to repeat.
+- **The old worker started again:** the cluster's record is what counts, not its own note. If the record says that it owes and it has no memory of that attempt, it says so, and the machine is treated as in 4.
+- **The control node started again,** or another one leads: the record is part of the agreed state, so it is there. Workers send what was not answered to the new leader.
+- **The two workers cannot reach each other,** but both reach the cluster: the record stands and the drain waits. It says for how long, and for which machine. Only a person can decide to give the machine up, by removing it.
+
 ## What must hold
 
 - A worker is never drained while a record names it, unless it is dead.
@@ -38,6 +46,9 @@ Beside virtax's own [`drained_tests.rs`](https://github.com/boxd-sh/virtax/blob/
 | The switch is agreed with late pages, and the machine runs | waits, and names the machine |
 | The release comes | ends |
 | The release comes twice, or from an earlier attempt | is not changed by it |
+| The release comes from the old worker, or a third one | is not changed by it, and it is refused |
+| The new worker stops after the last page and before the answer | ends, once it has sent the release again |
+| The control node's leader changes while a record stands | waits as before |
 | Two machines owe, and one is released | waits for the other |
 | The switch is refused, or undone | was never held |
 | The machine is stopped or removed before its last page | ends |
