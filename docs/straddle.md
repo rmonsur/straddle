@@ -97,6 +97,27 @@ vx machine create "$DISK" --kind efi --cpus 2 --memory 1G --on one --label strad
 
 Both, because `--on` holds for the first start only: the cluster may start the machine again on the other one. The worker the machine is on asks the other, over virtax's own calls between workers, to run its side. The control node, the API and `vx` are virtax's own, unchanged. The machine gets a shell on its console; it does not see the disk that `vx` wants it to have.
 
+### Seen from both servers
+
+`nproc` says 2 on any machine with two CPUs. So `scripts/watch-split MACHINE` asks the two servers instead, by what Linux says of each VMM's threads and by the VMMs' own logs, while the test program runs. On 30 December:
+
+| | server one, `dev` | server two, `dev2` |
+|---|---|---|
+| The VMM's process | `virtax-vmm`, 38505 | `virtax-vmm`, 2778 |
+| The only CPU of the machine it runs | `virtax-cpu-0` | `virtax-cpu-1` |
+| Pages sent and received | 45,991 and 48,287 | 48,287 and 45,991 |
+
+The program on the one console found 664,579 primes with a thread on each CPU, and its counters lost none of 40,000 atomic adds and 4,000 under a lock.
+
+`scripts/compare-split` runs the same program in an ordinary virtax machine with two CPUs on the first server. Three runs each, one after the other:
+
+| | One CPU | Two CPUs, against one |
+|---|---|---|
+| Ordinary machine, one server | 5.6 s | 1.96, 1.97 and 1.97 times as fast |
+| Machine on two servers | 6.1 s | 1.68, 1.55 and 1.68 times as fast |
+
+The ordinary machine boots virtax's own kernel, the other the same version with our patch. This program keeps to its own memory, which is the best case for two servers; [compressing files](#a-disk) is a bad one.
+
 ### A disk
 
 `scripts/make-disk`, on worker `one`, makes a file that holds Debian 13 with a compiler and SQLite. A machine whose second label is `--label straddle.disk=debian` boots from it. The file is on that one server; it is not one of virtax's own replicated disks, so such a machine can start on worker `one` only.

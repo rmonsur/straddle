@@ -38,12 +38,12 @@ With the four programs that rewrite 4 GiB, over 1 Gbit/s:
 
 | | virtax 0.1.23 | with late pages |
 |---|---|---|
-| Drained | not after 2 h 18 min, when we stopped it: 37 moves of about 220 s each, all called off | after 86 s to 88 s |
-| Every page on the other server | | 38 s to 42 s after that |
+| Drained | not after 2 h 18 min, when we stopped it: 37 moves of about 220 s each, all called off | after 89 s to 97 s, four of four times |
+| Every page on the other server | | 26 s to 33 s after that |
 
-**virtax says "drained" too early here.** It does so as soon as no machine runs on the server, and does not know that one may still need pages from it. We started the server again at that moment, and the machine was lost.
+**virtax says "drained" too early here.** It does so as soon as no machine runs on the server, and does not know that one may still need pages from it. On 28 December we started the server again at that moment, and the machine was lost.
 
-So a server that is shut down or started again in the normal way now waits until the last page has gone, 15 minutes at most: `installer/node/systemd/virtax-worker.service.d/late.conf` in the fork. With it, the server waited 42 s, then started again by itself. The machine ran on, and no page was wrong. Two limits remain:
+So a server that is shut down or started again in the normal way now waits until the last page has gone, 15 minutes at most: `installer/node/systemd/virtax-worker.service.d/late.conf` in the fork. On 30 December we told a server to start again as soon as it was drained, three times. Each time it said that it waits, went down 2 s to 3 s after the last page had left, and came back. The machine ran on, and no page was wrong. Two limits remain:
 
 - It does not help when the power is cut, or the server is switched off by force. Wait for `every page of the moved machine is here` in the log of the other server's worker first.
 - `scripts/cluster ours` puts the file in place. virtax's own installer does not.

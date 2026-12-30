@@ -5,7 +5,7 @@ Two things [virtax](https://virtax.dev) could not do with a running machine and 
 1. **Move a machine that is too busy to move.** virtax calls the move off when its programs write memory faster than the network carries. Ours finishes, and the programs in the machine keep running.
 2. **Run one machine on both servers at once.** One Linux guest, with a CPU and half of its memory on each.
 
-**[Watch it: 2 min 55 s](docs/straddle.mp4)**
+**[Watch it: 2 min 40 s](docs/straddle.mp4)**
 
 Everything here was built during the virtax holiday hackathon, on top of virtax 0.1.23. The changed virtax is in [virtax-straddle](https://github.com/rmonsur/virtax-straddle).
 
@@ -35,38 +35,41 @@ A Postgres in a machine with 6 GiB of memory rewrites 3 GB of tables without a p
 | | virtax 0.1.23 | with late pages |
 |---|---|---|
 | The move | slowed to half its speed, then called off after 203 s | done after 84 s, and all memory there 28 s later |
-| Held still | | 0.14 s |
-| Longest the client waited for an answer | 0.39 s | 0.33 s, and 0.43 s on the way back |
-| The same with nothing moving | 0.56 s | 0.48 s |
-| Confirmed orders lost | 0 of 158,870 | 0 of 231,524, there and back |
+| Held still | | 0.13 s, and 0.14 s on the way back |
+| Longest the client waited for an answer | 0.37 s | 0.44 s, and 0.40 s on the way back |
+| The same before the move | 0.40 s | 0.40 s |
+| Confirmed orders lost | 0 of 132,496 | 0 of 232,752, there and back |
 
-The hardest case is a machine whose four programs rewrite 4 GiB as fast as they can. They also check every page they wrote:
+The hardest case is a machine whose four programs rewrite 4 GiB as fast as they can. They also check every page they wrote. We moved it three times with each of three virtaxes, each time a new machine in the same direction:
 
-| | virtax 0.1.23 | with late pages |
-|---|---|---|
-| The move | called off after 227 s | done after 84 s, and all memory there 38 s later |
-| Longest a program could not write | 0.3 s | 0.6 s |
-| Wrong pages | 0 of 246 GiB checked | 0 of 449 GiB checked, over five moves |
+| | virtax 0.1.23 | our build, late pages off | our build, late pages on |
+|---|---|---|---|
+| The move | called off, three of three | called off, three of three | done, three of three |
+| `vx` answered after | 221 to 222 s | 221 to 222 s | 83 s, and all memory there 37 s later |
+| Held still | | | 0.14 to 0.15 s |
+| Longest a program could not write | 0.33 to 0.40 s | 0.34 to 0.39 s | 0.68 to 0.87 s |
+| Wrong pages | 0 | 0 | 0 |
 
-While the last pages come, those programs run at about a tenth of their speed. virtax slows them as much for the last minute, and then has not moved them.
+The programs write about 600 MB/s when nothing moves. While the last pages come they are much slower: 43 to 64 MB/s in the slowest ten seconds, and at full speed again once all pages are there. virtax holds them at 80 to 90 MB/s for the last 50 s or so, and then has not moved them.
 
-**What it is for:** taking a server out of service. `vx node drain` moves every machine away first, and tries again until all have moved. With this machine on it, virtax 0.1.23 had not drained the server after 2 h 18 min and 37 moves, all called off. With late pages it was drained after 88 s, and could be switched off about 40 s later.
+**What it is for:** taking a server out of service. `vx node drain` moves every machine away first, and tries again until all have moved. With this machine on it, virtax 0.1.23 had not drained the server after 2 h 18 min. It had called off 37 moves and sent 882 GiB for them. With late pages we drained a server four times: it was drained after 89 to 97 s, and its last page had left 26 to 33 s after that. Three of the four times it was also told to start again at once.
 
-We broke things while the pages were still coming. The machine ran on each time, and no page was wrong:
+We broke things while the pages were still coming. Each time every page arrived, none was wrong, and the machine did not start again:
 
 | | Longest a program could not write |
 |---|---|
-| The network between the servers cut for 10 s | 10.2 s |
-| The new server's worker started again | 2.0 s |
-| The old server's worker started again | 11.2 s |
+| The network between the servers cut for 10 s | 10.3 s |
+| The new server's worker started again | 2.2 s |
+| The old server's worker started again | 11.3 s |
+| The old server drained, and told to start again at once, three times | 0.7 s |
 
-**Where it gains little or nothing:** a machine that writes only a little faster than the network carries. virtax moves a Postgres that rewrites 1.9 GB of tables with two jobs by itself, in 165 s. Ours took 58 s one way and 160 s the other. Over 2.5 Gbit/s virtax moves the four programs by itself too, in 62 s.
+**Where it gains little or nothing:** a machine that writes only a little faster than the network carries. On 28 December virtax moved a Postgres that rewrites 1.9 GB of tables with two jobs by itself, in 165 s. Ours took 58 s one way and 160 s the other. And over 2.5 Gbit/s even the four programs above are slow enough: all three virtaxes moved them the ordinary way in 45 s, held still for less than 0.05 s. Late pages were on in one of them, and never used.
 
-Measured on 28 December, on two Google Cloud `n2-standard-4` in one zone, by `scripts/check-postgres` and `scripts/check-move`. Only what the servers send each other is slowed to 1 Gbit/s, not the storage pool, and connections take turns on it, as they do on Ubuntu by default.
+Measured on 30 December unless it says otherwise, on two Google Cloud `n2-standard-4` in one zone. Only what the servers send each other is slowed to 1 Gbit/s, not the storage pool, and connections take turns on it, as they do on Ubuntu by default. **[What each run logged is in evidence/](evidence/README.md)**, with a program that judges it again on your computer.
 
-**The price:** until the last page is there, the machine needs both servers, and losing either loses it. virtax calls a server drained before that, so a normal shutdown now waits for the last page; [a cut in its power does not](docs/moves.md#taking-a-server-out-of-service).
+**The price:** until the last page is there, the machine needs both servers, and losing either loses it. virtax calls a server drained before that, so a normal shutdown now waits for the last page; [a cut in its power does not](docs/moves.md#taking-a-server-out-of-service). How virtax itself could know: [a proposal](docs/drain-proposal.md).
 
-So this is off unless a worker's configuration says `move_late = true`, and is then used only where copying gets nowhere: a round leaves nearly as much as the one before it, or virtax would call the move off. A machine whose *disk* is written faster than the network carries is still called off, and runs on where it was.
+Late pages are off unless a worker's configuration says `move_late = true`, and are then used only where copying gets nowhere: a round leaves nearly as much as the one before it, or virtax would call the move off. A machine whose *disk* is written faster than the network carries is still called off, and runs on where it was.
 
 How it works, and what happens when something breaks: [docs/moves.md](docs/moves.md).
 
@@ -77,11 +80,13 @@ $ vx machine console mch_ff10bcda93d9ad1a76ff
 straddle# nproc
 2
 straddle# straddle-work
-straddle-work: one processor counts the primes in 5.61s
-straddle-work: 2 processors count them in 3.46s, 1.62 times as fast
+straddle-work: one processor counts the primes in 6.12s
+straddle-work: 2 processors count them in 3.63s, 1.68 times as fast
 ```
 
 Each server runs one of the guest's CPUs and is home to half of its memory. When a CPU touches a page that is on the other server, the page comes over an encrypted connection. virtax's own `vx` starts such a machine, stops it and opens its console.
+
+An ordinary virtax machine with two CPUs on one server does the same 1.97 times as fast as one. So this is no way to get more speed today.
 
 It is an experiment: programs whose CPUs share much memory run slowly, and the machine has two CPUs at most. What it does, how it was checked, and every limit we know: [docs/straddle.md](docs/straddle.md).
 
@@ -89,14 +94,31 @@ It is an experiment: programs whose CPUs share much memory run slowly, and the m
 
 From two empty servers to both of these: [docs/setup.md](docs/setup.md). It takes about an hour, most of it building.
 
+With that cluster, a busy machine moves, and its server is taken out of service:
+
 ```bash
-scripts/cluster stock && scripts/check-move 1gbit    # virtax as released: called off
-scripts/cluster ours  && scripts/check-move 1gbit    # finishes
-scripts/check-postgres 1gbit                         # a busy Postgres, with a client connected
-scripts/demo postgres                                # the same move, to watch
-scripts/check-move 1gbit cut                         # and with the network cut on the way
-scripts/check-drain 1gbit                            # its server taken out of service
-scripts/check-vx                                     # one machine on two servers
+scripts/check-move 1gbit          # four programs rewrite 4 GiB, about four minutes
+scripts/check-drain 1gbit         # and its server is drained
+```
+
+A Postgres with a client, first checked, then to watch. `JOBS` and `TABLES` in front count only when its machine is made; the machine is used again after:
+
+```bash
+scripts/check-postgres 1gbit
+scripts/demo postgres
+```
+
+The three virtaxes one after the other. This ends every machine that runs, and takes 20 minutes a set:
+
+```bash
+scripts/compare 1gbit abort abort late 1
+```
+
+One machine on two servers, beside an ordinary one:
+
+```bash
+scripts/check-vx
+scripts/compare-split
 ```
 
 ## What is new, and where
@@ -108,6 +130,7 @@ scripts/check-vx                                     # one machine on two server
 | `worker/vmm/src/vm/straddle/` in the fork | the VMM as one side of a machine on two servers |
 | `src/` here | how the two sides agree on who holds a page, and their connection |
 | `moves/`, `scripts/` here | the checks above |
+| `evidence/` here | what they read from the servers |
 
 `git diff 5e2917f34` in the fork shows all of it.
 
