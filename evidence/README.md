@@ -28,11 +28,11 @@ Set 2 of `compared/` was broken off when the laptop that ran the check lost its 
 
 ## The tests of the changed virtax
 
-Run on 30 December on the first server, at commit [`7c8878683`](https://github.com/rmonsur/virtax-straddle/commit/7c8878683) of the fork, with Linux 7.0.0-1022-gcp and Rust 1.100.1. The ignored ones are virtax's own, which it ignores as well:
+[GitHub ran them](https://github.com/rmonsur/virtax-straddle/actions/runs/52674522995) at commit [`e1c1630c7`](https://github.com/rmonsur/virtax-straddle/commit/e1c1630c78c28d756c79d89b5470851617be5dd6) of the fork, by [a workflow of ours](https://github.com/rmonsur/virtax-straddle/blob/entry/.github/workflows/late-moves.yml). `virtax-tests/` keeps the line of each test, for when GitHub has deleted its logs. The ignored ones are virtax's own, which it ignores as well:
 
 | In the fork | Passed | Failed | Ignored |
 |---|---|---|---|
-| `cargo test --locked -p virtax-worker --bins` | 1094 | 0 | 16 |
+| `cargo test --locked -p virtax-worker --bins` | 1095 | 0 | 16 |
 | `cargo test --locked -p virtax-vmm --lib` | 242 | 0 | 61 |
 | `cargo test --locked -p virtax-cluster --lib` | 1167 | 0 | 12 |
 | `worker/kernel/try/in-vm`: the host module, in a virtual machine | 119 | 0 | 0 |

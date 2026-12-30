@@ -81,6 +81,9 @@ def shows(name, text):
     """Whether a text shows what it is there for."""
     if name.startswith("split-"):
         return SPLIT_DID in text and "times as fast" in text
+    if name.startswith("tests-"):
+        ends = [line for line in text.splitlines() if line.startswith("test result: ")]
+        return bool(ends) and all(line.startswith("test result: ok. ") and " 0 failed" in line for line in ends) and " ... FAILED" not in text
     if name == "check-vx.txt":
         lines = text.splitlines()
         return len(lines) == LIFE_CHECKS and all(line.startswith("PASS ") for line in lines)
