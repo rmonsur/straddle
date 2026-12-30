@@ -5,6 +5,7 @@ holds for all of the time between the two. The rate of a window is the sum over
 all writers of what each wrote in it, over its length. The window goes forward
 by whole seconds, of the machine's own clock, from the first after the move began.
 """
+import bisect
 import math
 
 WINDOW = 10
@@ -20,8 +21,17 @@ def spells_of(samples, writers):
 
 
 def rate_in(spells, start):
-    end = start + WINDOW
-    return sum(max(0.0, min(end, ended) - max(start, began)) * rate for own in spells for began, ended, rate in own) / WINDOW
+    """Only the spells that reach into the window count, and they are in order."""
+    end, wrote = start + WINDOW, 0.0
+    for own in spells:
+        at = bisect.bisect_right(own, (start,))
+        # The one before may reach in.
+        at = max(at - 1, 0)
+        while at < len(own) and own[at][0] < end:
+            began, ended, rate = own[at]
+            wrote += max(0.0, min(end, ended) - max(start, began)) * rate
+            at += 1
+    return wrote / WINDOW
 
 
 def windows(samples, writers, since):

@@ -45,12 +45,14 @@ The hardest case is a machine whose four programs rewrite 4 GiB as fast as they 
 | | virtax 0.1.23 | our build, late pages off | our build, late pages on |
 |---|---|---|---|
 | The move | called off, three of three | called off, three of three | done, three of three |
-| `vx` answered after | 221 to 222 s | 221 to 222 s | 83 s, and all memory there 37 s later |
-| Held still | | | 0.14 to 0.15 s |
-| Longest a program could not write | 0.33 to 0.40 s | 0.34 to 0.39 s | 0.68 to 0.87 s |
+| `vx` answered after | 220 to 222 s | 221 s | 84 s |
+| The last page there, after the machine ran on the new server | | | 37 to 38 s |
+| Held still | | | 0.15 to 0.16 s |
+| Longest a program could not write | 0.37 to 0.39 s | 0.34 to 0.37 s | 0.68 to 0.79 s |
+| All programs together, in the slowest ten seconds | 77 to 80 MB/s | 79 to 81 MB/s | 38 to 74 MB/s |
 | Wrong pages | 0 | 0 | 0 |
 
-The programs write about 600 MB/s when nothing moves. While the last pages come they are much slower: 43 to 64 MB/s in the slowest ten seconds, and at full speed again once all pages are there. virtax holds them at 80 to 90 MB/s for the last 50 s or so, and then has not moved them.
+Three more sets with a build of the same morning ended the same way. The programs write about 580 MB/s when nothing moves. A move slows them in every case, and more so with late pages; they are back at full speed once all pages are there. virtax slows them for longer, and then has not moved them. [`moves/rates.py`](moves/rates.py) says how the slowest ten seconds are found.
 
 **What it is for:** taking a server out of service. `vx node drain` moves every machine away first, and tries again until all have moved. With this machine on it, virtax 0.1.23 had not drained the server after 2 h 18 min. It had called off 37 moves and sent 882 GiB for them. With late pages we drained a server four times: it was drained after 89 to 97 s, and its last page had left 26 to 33 s after that. Three of the four times it was also told to start again at once.
 
@@ -59,7 +61,7 @@ We broke things while the pages were still coming. Each time every page arrived,
 | | Longest a program could not write |
 |---|---|
 | The connections between the two workers cut for 10 s | 10.3 s |
-| The new server's worker started again | 2.2 s |
+| The new server's worker started again | 1.9 s |
 | The old server's worker started again | 11.3 s |
 | The old server drained, and told to start again at once, three times | 0.7 s |
 

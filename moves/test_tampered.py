@@ -1,6 +1,7 @@
 """Takes real runs from evidence/, changes one thing at a time, and wants none
 of them to be a success any more: python3 -m unittest discover moves"""
 import copy
+import functools
 import json
 import unittest
 from pathlib import Path
@@ -16,6 +17,10 @@ TOLD_ONLY = {"beside", "set", "build", "vx_seconds", "seconds", "came_up_by", "w
 ONLY_NEW = {"format", "cursors", "builds", "revisions", "machine_is", "clocks", "link", "ended"}
 LONG_AGO, FAR_OFF = "2001-01-01T00:00:00.000000Z", "2099-01-01T00:00:00.000000Z"
 WANTED = {verdict.LATE: {"switch", "release", "pull", "run", "complete"}, verdict.ORDINARY: {"switch", "run"}, verdict.ABORT: {"abort"}}
+
+
+# The same journal is judged with many records.
+parsed = functools.lru_cache(maxsize=64)(events)
 
 
 def one_of_each():
@@ -57,7 +62,7 @@ class Tampered(unittest.TestCase):
             cls.runs.append((log, record, texts, report.check(record, log)))
 
     def judged(self, record, texts, found):
-        source, target = (events(texts[side], record.get("machine") or "none") for side in evidence.JOURNALS)
+        source, target = (parsed(texts[side], record.get("machine") or "none") for side in evidence.JOURNALS)
         return verdict.judge(record, source, target, found)
 
     def spoilt(self, what, log, record, texts, found):

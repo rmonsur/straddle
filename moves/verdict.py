@@ -128,7 +128,8 @@ def times(record, source, target):
     unshown = []
     for server, side in ((record.get("from"), source), (record.get("to"), target)):
         began, ended = ((record.get(when) or {}).get(server) for when in ("began", "ended"))
-        if not in_order(began) or not all(in_order(began, event.utc, *([ended] if is_full(record) else [])) for event in side):
+        until = [ended] if is_full(record) else []
+        if not in_order(began, *until) or not all(in_order(began, event.utc, *until) for event in side):
             unshown.append(f"that all the journal of {server} says is of this move")
     rounds, ends = named("round", source), [*named("switch", source), *named("abort", source)]
     if rounds and ends and not in_order(rounds[0].utc, ends[-1].utc) or len(ends) == 1 and rounds and not in_order(rounds[-1].utc, ends[0].utc):
