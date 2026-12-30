@@ -7,7 +7,12 @@ holds there, and the pages that went over.
 
 COMMAND is typed on the machine's console, straddle-work without it. The view
 is of the two VMMs, by their own logs and by what Linux says of their threads.
-It exits with 0 if both ran a processor of the machine and pages went both ways.
+Which two they are is told by the connection between them and the machine's id,
+so other machines may run on the servers at the same time.
+
+It exits with 0 if, while COMMAND ran, each server ran one processor of the
+machine, pages went both ways, each side received what the other sent, and the
+console did as it was told, with the right totals.
 """
 import json
 import os
@@ -21,37 +26,46 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "moves"))
+import split
 SERVERS = {"one": "dev", "two": "dev2"}
 WIDTH, COLUMN, DRAWS_EVERY, STAYS = 78, 36, 0.2, 6
 BOLD, DIM, GREEN, END = "\033[1m", "\033[2m", "\033[32m", "\033[0m"
 COLOURS = re.compile(r"\x1b\[[0-9;?]*[a-zA-Z]")
-# Runs on each server, as root: every half second, what its side is doing.
+# Runs on each server, as root: every half second, what each of its VMMs does.
 SAMPLER = r'''
-import glob, json, os, re, time
+import glob, json, os, re, subprocess, time
 def text(path):
     with open(path, errors="replace") as file: return file.read()
-def side():
-    for at in glob.glob("/proc/[0-9]*"):
-        try:
-            if not text(at + "/cmdline").startswith("/usr/local/bin/virtax-vmm"): continue
-            log = os.readlink(at + "/fd/1")
-            if "straddle" in text(log): return at, log
-        except OSError: pass
-    return None, None
-at, log = side()
-while at and os.path.exists(at):
+def links():
+    """The ports at both ends of each process's connections."""
+    found = {}
+    said = subprocess.run(["ss", "-tnpH", "state", "established"], capture_output=True, text=True).stdout
+    for line in said.splitlines():
+        ends = [int(word.rsplit(":", 1)[1]) for word in line.split()[2:4]]
+        for pid in set(re.findall(r"pid=(\d+)", line)): found.setdefault(int(pid), []).append(ends)
+    return found
+def vmm(at, links):
+    words = text(at + "/cmdline").split("\0")
+    if words[0] != "/usr/local/bin/virtax-vmm": return None
+    second = next((m[1] for word in words if (m := re.search(r"/straddle/(\w+)\.sock$", word))), "")
     cpus = {}
     for task in glob.glob(at + "/task/*"):
-        try: name, stat = text(task + "/comm").strip(), text(task + "/stat").rsplit(")", 1)[1].split()
-        except OSError: continue
+        name, stat = text(task + "/comm").strip(), text(task + "/stat").rsplit(")", 1)[1].split()
         if "cpu" in name: cpus[name] = int(stat[40]) / os.sysconf("SC_CLK_TCK")
-    said = re.sub(r"\x1b\[[0-9;]*m", "", text(log))
+    said = re.sub(r"\x1b\[[0-9;]*m", "", text(os.readlink(at + "/fd/1")))
     counts = re.findall(r"faults=(\d+) sent=(\d+) received=(\d+) borrowed_mib=(\d+)", said)
     # One file may be open more than once.
     files = {(s.st_dev, s.st_ino): s.st_blocks for s in (os.stat(fd) for fd in glob.glob(at + "/fd/*") if "memfd:virtax-memory" in os.readlink(fd))}
-    memory = sum(files.values()) // 2048
-    print(json.dumps({"pid": int(at[6:]), "host": os.uname().nodename.split(".")[0], "cpus": cpus, "memory": memory,
-                      "counts": counts[-1] if counts else None}), flush=True)
+    return {"pid": int(at[6:]), "host": os.uname().nodename.split(".")[0], "second_of": second, "links": links.get(int(at[6:]), []),
+            "cpus": cpus, "memory": sum(files.values()) // 2048, "counts": counts[-1] if counts else None}
+while True:
+    vmms, connected = [], links()
+    for at in glob.glob("/proc/[0-9]*"):
+        try: found = vmm(at, connected)
+        except (OSError, IndexError): continue
+        if found: vmms.append(found)
+    print(json.dumps(vmms), flush=True)
     time.sleep(0.5)
 '''
 
@@ -100,20 +114,18 @@ def draw(machine, sides, began, said):
     sys.stdout.flush()
 
 
-def shown(sides):
-    """Whether each server ran a processor of its own, and pages went both ways."""
-    ran = [{name for name, used in side["cpus"].items() if used > 0} for side in sides.values()]
-    moved = [side["counts"] and int(side["counts"][1]) and int(side["counts"][2]) for side in sides.values()]
-    return len(ran) == len(SERVERS) and all(ran) and not ran[0] & ran[1] and all(moved)
+def shown(sides, began=None, console="", status=None, commands=(split.WORK,)):
+    """Whether the machine ran on both servers from the one reading to the other."""
+    return not split.missing(began, sides, console, status, commands)
 
 
 def main():
     machine, commands = sys.argv[1], sys.argv[2:] or ["straddle-work"]
-    lines, sides, began, said = queue.Queue(), {}, {}, []
+    lines, vmms, sides, began, said, why = queue.Queue(), {}, {}, {}, [], ""
     typing = ("export VIRTAX_API=$(hostname -I | cut -d' ' -f1) VIRTAX_API_KEY=$(cat .vx-key); "
-              f"python3 -u straddle/scripts/type-on-console 120 {machine} " + " ".join(map(shlex.quote, commands)))
+              f"python3 -u straddle/scripts/type-on-console 120 {shlex.quote(machine)} " + " ".join(map(shlex.quote, commands)))
     streams = [follow(name, f"sudo python3 -u -c {shlex.quote(SAMPLER)}", name, lines) for name in SERVERS]
-    streams.append(follow("one", typing, "console", lines))
+    console = follow("one", typing, "console", lines)
     sys.stdout.write("\033[2J\033[?25l")
     ended = 0.0
     try:
@@ -121,8 +133,9 @@ def main():
             while not lines.empty():
                 name, line = lines.get()
                 if name != "console" and line:
-                    sides[name] = json.loads(line)
-                    began.setdefault(name, sides[name])
+                    vmms[name] = json.loads(line)
+                    found, why = split.pair(machine, vmms)
+                    sides, began = found or sides, began or found or {}
                 elif name == "console" and line is None:
                     ended = time.monotonic()
                 elif name == "console" and printable(line):
@@ -131,9 +144,12 @@ def main():
             time.sleep(DRAWS_EVERY)
     finally:
         sys.stdout.write("\033[?25h")
-        for stream in streams:
+        for stream in (*streams, console):
             stream.terminate()
-    return 0 if shown(sides) else 1
+    lacks = split.missing(began, sides, "\n".join(said), console.wait(), commands)
+    if lacks:
+        print(f"not shown: {'; '.join([*lacks, *([why] if why else [])])}", file=sys.stderr)
+    return 1 if lacks else 0
 
 
 if __name__ == "__main__":

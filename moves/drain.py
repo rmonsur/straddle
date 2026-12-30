@@ -67,15 +67,16 @@ def is_alive(server):
     return False
 
 
-def tell_reboot(server, asked, since):
+def tell_reboot(server, asked, since, kept):
     after = came_back(server, asked["boot_before"])
     if not after:
         return {**asked, "boot_after": "", "waited": [], "went_down": "", "came_up": "", "alive": False}
-    waited = servers.read(server, f"{STAMPS} -u {servers.UNIT} --after-cursor '{since}' | grep -F '{HELD_FOR}'").splitlines()
-    ends = servers.read(server, f"{STAMPS} -b -1 -n 1; {STAMPS} -b 0 | head -2").splitlines()
-    stamps = [stamp(line) for line in ends if not line.startswith("--")]
-    return {**asked, "boot_after": after, "waited": [stamp(waited[0]), stamp(waited[-1])] if waited else [],
-            "went_down": stamps[0], "came_up": stamps[1], "alive": is_alive(server)}
+    said = kept.keep("hook", servers.read(server, f"{STAMPS} -u {servers.UNIT} --after-cursor '{since}' | grep -F '{HELD_FOR}'"))
+    waited = [stamp(line) for line in said.splitlines() if line.strip()]
+    # The last thing the old boot wrote, and the first of the new one.
+    went_down, came_up = (next((stamp(line) for line in servers.read(server, f"{STAMPS} -b {which}").splitlines() if not line.startswith("--")), "")
+                          for which in ("-1 -n 1", "0 | head -2"))
+    return {**asked, "boot_after": after, "waited": waited, "went_down": went_down, "came_up": came_up, "alive": is_alive(server)}
 
 
 def main():
@@ -85,16 +86,16 @@ def main():
     server, program = record["from"], programs.Writers(machine)
     if "reboot" in sys.argv[6:] and server != "two":
         sys.exit("it runs on the first server: move it to the second")
-    record["program"] = program.kind
-    cursors = attempt.cursors_of(record)
+    record.update(program=program.kind, reboot_asked="reboot" in sys.argv[6:])
+    cursors = record["cursors"]
     kept.keep("before", program.read())
     print(f"{machine} runs on {server}, which is drained", flush=True)
     try:
         record["drain"] = drain(server, int(patience))
         record["vx_exit"] = 0
         print(f"drained: {record['drain']}", flush=True)
-        if "reboot" in sys.argv[6:] and record["drain"]["drained"]:
-            record["reboot"] = tell_reboot(server, ask_reboot(server), cursors["source"])
+        if record["reboot_asked"] and record["drain"]["drained"]:
+            record["reboot"] = tell_reboot(server, ask_reboot(server), cursors["source"], kept)
         record["expired"] = expected != verdict.HELD_UP and not attempt.settle(record, cursors, kept)
         attempt.finish(record, program, cursors, kept)
     finally:

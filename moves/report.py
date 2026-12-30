@@ -6,12 +6,13 @@ It exits with 0 for PASS and for EXPECTED_ABORT, 1 for FAIL, 3 for INCOMPLETE.
 import gzip
 import json
 import sys
-from datetime import datetime
+from dataclasses import replace
 from pathlib import Path
 
+import rates
 import verdict
 import workload
-from journal import events, named
+from journal import events, moment, named
 
 MIB, GIB = 1 << 20, 1 << 30
 WRITERS = 4
@@ -25,10 +26,10 @@ def text(log, kind):
     return plain.read_text(errors="replace") if plain.exists() else ""
 
 
-def seconds(utc, since):
-    """From one time of a server's clock to another of the same one."""
-    then, now = (datetime.fromisoformat(time.replace("Z", "+00:00")) for time in (since, utc))
-    return (now - then).total_seconds()
+def later(utc, since):
+    """From one time of a server's clock to another of the same one, as words."""
+    then, now = moment(since), moment(utc)
+    return f"{(now - then).total_seconds():5.1f} s later" if then and now else "at a time that is not known"
 
 
 def tell_rounds(source):
@@ -45,9 +46,13 @@ def tell_rounds(source):
 def tell_pages(target):
     for event in named("pull", target)[:1]:
         yield f"ran there with {event.number('bytes') // MIB} MiB still to come"
+    ran = [event for event in named("run", target) if event.fields.get("restored") == "true"]
     for event in named("complete", target):
         f = event.fields
-        yield f"every page there {event.number('took_ms') / 1000:.1f} s later, at {f['mb_per_s']} MB/s"
+        if ran:
+            yield f"every page there {later(event.utc, ran[0].utc).strip()}, by that server's clock"
+        # A worker that started again counts from then on.
+        yield f"the worker that ended it fetched for {event.number('took_ms') / 1000:.1f} s, at {f['mb_per_s']} MB/s"
         yield (f"waited for pages {f['waited_for']} times: median {event.number('wait_us_median') / 1000:.1f} ms, "
                f"99 % {event.number('wait_us_99') / 1000:.1f} ms; {f['asked_again']} calls made again")
 
@@ -55,7 +60,7 @@ def tell_pages(target):
 def tell_fault(record):
     broke = record.get("fault")
     if broke:
-        yield f"broken on the way: {broke['kind']}, on server {broke['on']}{'' if broke['happened'] else ', which did not happen'}"
+        yield f"broken on the way: {broke.get('kind')}, on server {broke.get('on')}{'' if broke.get('happened') else ', which did not happen'}"
 
 
 def tell_drain(record, source):
@@ -69,11 +74,11 @@ def tell_drain(record, source):
     yield f"virtax called server {record['from']} drained after {drain['seconds']} s"
     released = [event.utc for event in named("release", source)]
     if released:
-        yield f"  {seconds(released[-1], drain['drained']):5.1f} s later the last page had left it"
+        yield f"  {later(released[-1], drain['drained'])} the last page had left it"
     if reboot and reboot["waited"] and released:
         for what, when in (("asked to start again", reboot["asked"]), ("said that it waits for the last pages", reboot["waited"][0]),
                            ("went down", reboot["went_down"]), ("was up again", reboot["came_up"])):
-            yield f"  {seconds(when, drain['drained']):5.1f} s later it {what}"
+            yield f"  {later(when, drain['drained'])} it {what}"
         yield f"  its boot: {reboot['boot_before'][:8]}, then {reboot['boot_after'][:8]}"
 
 
@@ -81,7 +86,10 @@ def check(record, log):
     reads = [text(log, kind) for kind in ("before", "settled", "after")]
     if record.get("program") == "orders":
         return workload.check_orders(*reads, text(log, "kept"))
-    return workload.check_writers(*reads, record.get("writers", WRITERS))
+    writers = record.get("writers", WRITERS)
+    found = workload.check_writers(*reads, writers)
+    before, _, after = map(workload.said, reads)
+    return replace(found, lines=[*found.lines, *rates.tell(before, after, writers)])
 
 
 def record_of(log):
@@ -94,11 +102,12 @@ def record_of(log):
 def report(log):
     """What there is to say of the attempt, and its verdict."""
     record = record_of(log)
-    if record is None:
+    if not isinstance(record, dict) or not record.get("machine"):
         return [], verdict.Verdict(verdict.INCOMPLETE, ("the record of the attempt",))
     source, target = (events(text(log, side), record["machine"]) for side in ("source", "target"))
     found = check(record, log)
-    lines = [*tell_rounds(source), *tell_pages(target), *tell_fault(record), *tell_drain(record, source), *found.lines]
+    lines = [*tell_rounds(source), *tell_pages(target), *tell_fault(record), *tell_drain(record, source), *found.lines,
+             *(f"an older record, which does not hold {what}" for what in verdict.older(record))]
     return lines, verdict.judge(record, source, target, found)
 
 

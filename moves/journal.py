@@ -1,6 +1,7 @@
 """What the workers' journals say of one machine's move, as events."""
 import re
 from dataclasses import dataclass, field
+from datetime import datetime
 
 # The first that a line holds names its event.
 MARKS = (
@@ -17,6 +18,7 @@ MARKS = (
     ("this worker still owed pages of it: they are lost", "lost"),
     ("pages still to come are wanted no more", "cancel"),
 )
+NAMES = dict(MARKS)
 COLOURS = re.compile(r"\x1b\[[0-9;]*m")
 FIELD = re.compile(r'([\w.]+)=(?:Some\()?"?([^\s"})]+)')
 
@@ -52,5 +54,19 @@ def events(text, machine):
     return found
 
 
+def moment(utc):
+    """A time as the servers write it; None for what is none."""
+    try:
+        return datetime.fromisoformat(utc.replace("Z", "+00:00"))
+    except (AttributeError, ValueError):
+        return None
+
+
 def named(name, among):
     return [event for event in among if event.name == name]
+
+
+def in_order(*times):
+    """Whether these times of one clock are all known, and none is before the one it follows."""
+    moments = [moment(time) for time in times]
+    return None not in moments and all(before <= after for before, after in zip(moments, moments[1:]))

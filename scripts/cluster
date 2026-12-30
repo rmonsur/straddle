@@ -176,6 +176,7 @@ place() {
         $load
         sed -i -E '$set' /etc/virtax/worker.toml
         install -m 755 $from/virtax-worker $from/virtax-vmm /usr/local/bin/
+        install -m 644 $from/built-from /usr/local/share/straddle-built-from
         systemctl restart virtax-storage virtax-worker
         sleep 3; systemctl is-active virtax-storage virtax-worker"
     first run "sudo bash -s" <<< "$steps" & local one=$!
@@ -185,7 +186,7 @@ place() {
 
 ours() {
     first run 'mkdir -p ours/straddle && strip -o ours/virtax-worker build/'"$our_build"'/virtax-worker &&
-        strip -o ours/virtax-vmm build/'"$our_build"'/virtax-vmm && cp module/virtax_host.ko ours/ &&
+        strip -o ours/virtax-vmm build/'"$our_build"'/virtax-vmm && cp module/virtax_host.ko build/'"$our_build"'/built-from ours/ &&
         cp kernel/bzImage initramfs ours/straddle/ &&
         cp virtax-straddle/installer/node/systemd/virtax-worker.service.d/late.conf ours/ && tar -czf - ours' | second run 'tar -xzf -'
     # shellcheck disable=SC2016
@@ -200,21 +201,23 @@ ours() {
 stock() {
     local fetch="mkdir -p stock-$release && cd stock-$release && { [ -x virtax-worker ] ||
         curl -fsSL $releases/releases/$release/virtax-server-linux-x86_64.tar.gz |
-        tar -xz --strip-components=2 ./bin/virtax-worker ./bin/virtax-vmm; }"
+        tar -xz --strip-components=2 ./bin/virtax-worker ./bin/virtax-vmm; } && echo virtax@$release > built-from"
     first run "$fetch" && second run "$fetch"
     place "stock-$release" 'modprobe virtax_host' '/^move_late/d' "rm -f $drop_in; systemctl daemon-reload"
 }
 
 run_vx() {
     [ -s .cluster/vx-$release ] || {
-        first run "mkdir -p bin && cd bin && curl -fsSL $releases/install-vx.sh | VIRTAX_VERSION=$release sh"
+        # Wherever virtax's script puts it, all that use it find it at one place.
+        first run "mkdir -p bin && cd bin && curl -fsSL $releases/install-vx.sh | VIRTAX_VERSION=$release sh &&
+            { [ -x ~/.local/bin/vx ] || { mkdir -p ~/.local/bin && ln -sf ~/bin/vx ~/.local/bin/vx; }; } && test -x ~/.local/bin/vx"
         echo yes > .cluster/vx-$release
     }
     local words
     words=$(printf ' %q' "$@")
     # The key passes through SSH and is on no command line.
     first run "umask 077; cat > .vx-key.\$\$ && mv .vx-key.\$\$ .vx-key" < .cluster/.virtax-state/api-key
-    first run "VIRTAX_API=$(private dev) VIRTAX_API_KEY=\$(cat .vx-key) \$(ls bin/vx ~/.local/bin/vx 2>/dev/null | head -1)$words"
+    first run "VIRTAX_API=$(private dev) VIRTAX_API_KEY=\$(cat .vx-key) ~/.local/bin/vx$words"
 }
 
 case "${1:-}" in

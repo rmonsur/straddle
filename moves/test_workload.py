@@ -25,6 +25,10 @@ class Writers(unittest.TestCase):
     def test_old_counters_said_again_show_nothing(self):
         self.assertTrue(self.check(settled=self.before, after=self.before).unshown)
 
+    def test_the_last_reading_in_the_place_of_the_first_shows_nothing(self):
+        self.assertTrue(self.check(before=self.after).unshown)
+        self.assertTrue(self.check(settled=self.after).unshown)
+
     def test_one_silent_writer_shows(self):
         self.assertTrue(self.check(after=writers([9], 170)).unshown)
         self.assertTrue(self.check(before=writers([5])).unshown)

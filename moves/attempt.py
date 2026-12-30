@@ -42,16 +42,17 @@ def begin(machine, rate, expected):
     if was["on"] not in servers.SERVERS or was["phase"] != "running":
         sys.exit(f"{machine} runs on no known server: {was}")
     to = next(name for name in servers.SERVERS if name != was["on"])
-    return {"machine": machine, "from": was["on"], "to": to, "expected": expected, "rate": rate,
-            "shaped": {name: shaping.is_as_asked(rate, servers.read(name, shaping.ASK)) for name in servers.SERVERS},
+    slowed = {name: servers.read(name, shaping.ASK) for name in servers.SERVERS}
+    return {"format": verdict.FORMAT, "machine": machine, "from": was["on"], "to": to, "expected": expected, "rate": rate,
+            "machine_is": servers.shape(machine), "revisions": servers.revisions(),
+            "shaped": {name: shaping.is_as_asked(rate, said) for name, said in slowed.items()},
+            "link": {name: {"before": shaping.sent(said)} for name, said in slowed.items()},
             "builds": {name: servers.build(name) for name in servers.SERVERS},
+            "clocks": {name: servers.clock_error(name) for name in servers.SERVERS},
             "build": os.environ.get("BUILD", ""), "set": os.environ.get("SET", ""),
             "writers": int(os.environ.get("PROCS", "4")),
-            "began": {name: servers.clock(name) for name in servers.SERVERS}}
-
-
-def cursors_of(record):
-    return {"source": servers.cursor(record["from"]), "target": servers.cursor(record["to"])}
+            "began": {name: servers.clock(name) for name in servers.SERVERS},
+            "cursors": {"source": servers.cursor(was["on"]), "target": servers.cursor(to)}}
 
 
 def read_journals(record, cursors, kept):
@@ -81,24 +82,40 @@ def settle(record, cursors, kept):
 
 
 def move(record, fault, cursors, kept):
-    """Moves the machine; the fault happens on the way, once it runs there."""
-    done = {}
-    breaking = threading.Thread(target=lambda: done.update(faults.happen(fault, record, cursors))) if fault else None
+    """Moves the machine; the fault happens on the way, once it runs there. One
+    that could not be made to happen stays in the record as one that did not."""
+    done = {"kind": fault, "happened": False, "why": "it was not tried"}
+
+    def break_it():
+        try:
+            now = faults.happen(fault, record, cursors)
+        except Exception as error:
+            done["why"] = f"{type(error).__name__}: {error}"
+            raise
+        done.clear()
+        done.update(now)
+
+    breaking = threading.Thread(target=break_it) if fault else None
     if breaking:
         breaking.start()
     began = time.monotonic()
     said, status = servers.vx("machine", "move", record["machine"], "--to", record["to"], "--wait", timeout=MOVE_SECONDS)
+    took = time.monotonic() - began
     kept.keep("vx", said)
-    print(f"vx answered after {time.monotonic() - began:.0f} s: {(said.strip().splitlines() or ['nothing'])[-1]}", flush=True)
+    print(f"vx answered after {took:.0f} s: {(said.strip().splitlines() or ['nothing'])[-1]}", flush=True)
     if breaking:
         breaking.join()
-    return {"vx_exit": status, "vx_seconds": round(time.monotonic() - began), **({"fault": done} if fault else {})}
+    return {"vx_exit": status, "vx_seconds": round(took), **({"fault": done} if fault else {})}
 
 
 def finish(record, program, cursors, kept):
     program.go_on(kept)
     record["after"] = servers.machine(record["machine"])
+    for name in servers.SERVERS:
+        said = servers.read(name, shaping.ASK)
+        record["link"][name].update(after=shaping.sent(said), stayed=shaping.is_as_asked(record["rate"], said))
     read_journals(record, cursors, kept)
+    record["ended"] = {name: servers.clock(name) for name in servers.SERVERS}
     kept.keep("json", json.dumps(record, indent=1) + "\n")
 
 
@@ -110,8 +127,8 @@ def main():
     kept = Kept(log)
     record = begin(machine, rate, expected)
     program = programs.Orders(machine, client) if client else programs.Writers(machine)
-    record["program"] = program.kind
-    cursors = cursors_of(record)
+    record.update(program=program.kind, fault_asked=fault)
+    cursors = record["cursors"]
     kept.keep("before", program.read())
     print(f"{machine} moves from {record['from']} to {record['to']}{f', with {fault}' if fault else ''}", flush=True)
     record.update(move(record, fault, cursors, kept))

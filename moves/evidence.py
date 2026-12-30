@@ -1,11 +1,14 @@
 """Puts runs into evidence/, for anyone to read again without a server.
 
     evidence.py pack DIRECTORY LOG...    keeps of each run what its verdict reads
+    evidence.py texts DIRECTORY NAME...  indexes texts that are there already
     evidence.py check [DIRECTORY]        reads all runs again: python3 moves/evidence.py check
 
 A run is packed whatever its verdict. Only lines the verdict reads are kept, so
 nothing else that a server logged gets out. `check` fails when a verdict is
-another one than INDEX.tsv says, or a file is not as it was packed.
+another one than INDEX.tsv says, or a file is not as it was packed, or is in no
+index. What is no move, such as what a machine on two servers printed, has a
+TEXTS.tsv, and `check` looks in it for what it is there to show.
 """
 import gzip
 import hashlib
@@ -17,7 +20,11 @@ import workload
 from journal import events
 
 ROOT = Path(__file__).resolve().parent.parent / "evidence"
-INDEX = "INDEX.tsv"
+INDEX, TEXTS = "INDEX.tsv", "TEXTS.tsv"
+# The runs of 28 December come with a program and digests of their own.
+OWN_CHECK = "checksums.json"
+# What a machine on two servers must have printed: its program's exact totals.
+SPLIT_DID, LIFE_CHECKS = "664579 primes, 40000 adds, 4000 locked adds", 20
 JOURNALS, SAMPLES = ("source", "target"), ("before", "settled", "after")
 
 
@@ -52,13 +59,57 @@ def pack(directory, logs):
         if record is None:
             sys.exit(f"{log} has no record")
         run = into / log.name
-        for kind in ("json", "vx", *JOURNALS, *SAMPLES, "kept"):
+        for kind in ("json", "vx", *JOURNALS, *SAMPLES, "kept", "hook"):
+            if kind == "hook" and not report.text(log, kind):
+                continue
             Path(f"{run}.{kind}.gz").write_bytes(zipped(kept_of(log, kind, record)))
         if report.report(run)[1] != was:
             sys.exit(f"{log} reads otherwise once packed")
         rows[log.name] = f"{was.status}\t{digest(run)}"
         print(f"{log.name}: {was.status}")
     (into / INDEX).write_text("".join(f"{name}\t{row}\n" for name, row in sorted(rows.items())))
+
+
+def texts(directory, files):
+    """Indexes texts that are in the directory already."""
+    into = Path(directory)
+    rows = [f"{name}\t{hashlib.sha256((into / name).read_bytes()).hexdigest()}\n" for name in sorted(files)]
+    (into / TEXTS).write_text("".join(rows))
+
+
+def shows(name, text):
+    """Whether a text shows what it is there for."""
+    if name.startswith("split-"):
+        return SPLIT_DID in text and "times as fast" in text
+    if name == "check-vx.txt":
+        lines = text.splitlines()
+        return len(lines) == LIFE_CHECKS and all(line.startswith("PASS ") for line in lines)
+    return bool(text.strip())
+
+
+def check_texts(directory):
+    """What is wrong with the texts beside the runs, and how many there are."""
+    wrong, count = [], 0
+    for index in sorted(Path(directory).rglob(TEXTS)):
+        for line in index.read_text().splitlines():
+            name, wanted = line.split("\t")
+            file, count = index.parent / name, count + 1
+            if not file.exists() or hashlib.sha256(file.read_bytes()).hexdigest() != wanted or not shows(name, file.read_text(errors="replace")):
+                wrong.append(f"{file.parent.name}/{name}")
+    return wrong, count
+
+
+def in_no_index(directory):
+    """Files that no index names: a run whose line was taken out leaves them."""
+    left = []
+    for at in sorted({file.parent for file in Path(directory).rglob("*") if file.is_file()}):
+        named = {line.split("\t")[0] for name in (INDEX, TEXTS) if (at / name).exists() for line in (at / name).read_text().splitlines()}
+        if any((at / name).exists() for name in (INDEX, TEXTS)):
+            left += [f"{at.name}/{file.name}" for file in sorted(at.iterdir()) if file.is_file() and file.name not in (INDEX, TEXTS)
+                     and file.name not in named and file.name.split(".")[0] not in named]
+        elif any(file.name.endswith(".gz") for file in at.iterdir()) and not (at.parent / OWN_CHECK).exists():
+            left.append(f"{at.name}/")
+    return left
 
 
 def check(directory):
@@ -73,13 +124,20 @@ def check(directory):
             if result.status != status or digest(index.parent / name) != wanted:
                 wrong += 1
                 print("NOT AS IT WAS PACKED")
-    print(f"\n{runs} runs read again, {wrong} not as they were packed")
-    return 1 if wrong or not runs else 0
+    bad_texts, count = check_texts(directory)
+    astray = in_no_index(directory)
+    for what, names in (("NOT AS IT WAS PACKED, OR DOES NOT SHOW IT", bad_texts), ("IN NO INDEX", astray)):
+        for name in names:
+            print(f"{name}: {what}")
+    print(f"\n{runs} runs read again, {wrong} not as they were packed; {count} other texts, {len(bad_texts)} not as they should be; {len(astray)} files in no index")
+    return 1 if wrong or bad_texts or astray or not runs else 0
 
 
 if __name__ == "__main__":
     if sys.argv[1:2] == ["pack"] and len(sys.argv) > 3:
         pack(sys.argv[2], sys.argv[3:])
+    elif sys.argv[1:2] == ["texts"] and len(sys.argv) > 3:
+        texts(sys.argv[2], sys.argv[3:])
     elif sys.argv[1:2] == ["check"]:
         sys.exit(check(sys.argv[2] if len(sys.argv) > 2 else ROOT))
     else:

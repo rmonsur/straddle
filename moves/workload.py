@@ -33,6 +33,18 @@ def swept(settled, after, writers):
         int(now[who]["turn"]) >= int(then[who]["turn"]) + WHOLE_SWEEP for who in wanted)
 
 
+def one_after_another(samples, writers):
+    """Whether each writer's readings go forward, within each and from one to the next."""
+    for who in map(str, range(writers)):
+        ends = [[match for match in matches if match["who"] == who] for matches in samples]
+        told = [(float(match["at"]), int(match["turn"]), int(match["checked"])) for match in (found[-1] for found in ends if found)]
+        within = [[(float(match["at"]), int(match["turn"]), int(match["checked"])) for match in found] for found in ends]
+        if any(before[0] >= after[0] or before[1:] > after[1:] or before[2] > after[2]
+               for row in (told, *within) for before, after in zip(row, row[1:])):
+            return False
+    return True
+
+
 def check_writers(before, settled, after, writers):
     """`settled` was read once the last page had come, `after` some time later."""
     found = Found()
@@ -51,6 +63,8 @@ def check_writers(before, settled, after, writers):
         return found
     if not swept(settled, after, writers):
         found.unshown.append("not every writer has read all of its memory since the last page came")
+    if not one_after_another(samples.values(), writers):
+        found.unshown.append("that the writers' three readings were made one after another")
     told = max(float(match["at"]) for match in samples["before"])
     since = [match for match in samples["after"] if float(match["at"]) > told]
     checked = sum(int(match["checked"]) for match in latest(samples["after"]).values())
@@ -97,6 +111,10 @@ def check_orders(before, settled, after, kept):
         found.unshown.append("the orders of the client or of the database could not be read")
         return found
     lost = [order for order, _ in orders if order not in has]
+    if any(after != before + 1 for (before, _), (after, _) in zip(orders, orders[1:])):
+        found.wrong.append("the client's orders do not follow each other")
+    if not len(orders_of(before)) < len(orders_of(settled)):
+        found.unshown.append("no order was confirmed during the move")
     if lost:
         found.wrong.append(f"{len(lost)} confirmed orders are not in the database")
     if "LOST" in after or "ERROR" in after or len({process for _, process in orders}) > 1:

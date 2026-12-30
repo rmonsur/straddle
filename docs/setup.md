@@ -2,7 +2,7 @@
 
 You need two servers with Intel processors that offer KVM, on one private network, and a computer of your own to work from. This guide uses two virtual machines at Google Cloud, which is what the scripts expect. [Other servers](#other-servers) says what to change.
 
-On your own computer: `gcloud` (logged in), `ssh`, `rsync`, `jq`, `curl`, `python3` (3.9 or later) and `perl`, and both repositories side by side:
+On your own computer: `gcloud` (logged in), `ssh`, `rsync`, `jq`, `curl`, `python3` (3.9 or later), `perl` and `uuidgen`, and both repositories side by side:
 
 ```text
 somewhere/straddle          this repository
@@ -118,8 +118,10 @@ scripts/check-move 1gbit                             # programs that rewrite 4 G
 scripts/check-move 1gbit cut                         # and with the network cut on the way
 scripts/check-postgres 1gbit                         # a busy Postgres, with a client connected
 scripts/check-drain 1gbit                            # the server of the first machine, taken out of service
-scripts/check-drain 1gbit reboot                     # and started again at once: the machine must be on two
+scripts/check-drain 1gbit reboot                     # and started again at once
 ```
+
+Each works by itself, in any order, with one condition: `check-drain` drains the server that `mover` is on, and moves whatever else is there. With `reboot` that must be server two, because server one also runs virtax's control node and the shared disk, and `mover` must be the only machine on it. `scripts/cluster vx machine list` says where each is; `scripts/check-move 1gbit` moves `mover` to the other.
 
 virtax as released, for comparison. Putting it in place ends every machine, so the checks make new ones; remove the old ones first:
 
@@ -128,6 +130,7 @@ scripts/cluster vx machine list                      # then `scripts/cluster vx 
 scripts/cluster stock
 EXPECT=abort scripts/check-move 1gbit                # says EXPECTED_ABORT, and exits with 0
 EXPECT=held-up scripts/check-drain 1gbit             # tries for ten minutes
+GIVE_UP=8400 EXPECT=held-up scripts/check-drain 1gbit    # as long as we once did
 ```
 
 `JOBS`, `TABLES`, `PROCS` and `MIB` count only when a machine is made: a running `database` or `mover` is used as it is. To take the limit off the network again: `bash -c '. scripts/servers; . moves/steps.sh; limit off'`.

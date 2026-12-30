@@ -42,8 +42,11 @@ Run on 30 December on the first server, at commit [`7c8878683`](https://github.c
 
 - `NAME.json`: what was asked for, which programs ran on both servers (the first digits of their SHA-256, and the host module's `srcversion`), how the network was slowed, and what broke
 - `NAME.source`, `NAME.target`: what the workers on the old and the new server logged of this machine since the move began, only the lines that the verdict reads
+- `NAME.hook`: what a server that was to start again logged while it waited for the last page
 - `NAME.before`, `.settled`, `.after`: what the programs in the machine, or the database's client, said until then; `.kept` is every order in the database at the end
-- `INDEX.tsv`: each run's verdict and digest
+- `INDEX.tsv`: each run's verdict and digest. `TEXTS.tsv`: digests of what is no move, such as what a machine on two servers printed
+
+The verdict wants every step named by the right server, of this move, and in its order by one server's clock. `moves/test_tampered.py` takes these very runs, leaves out or changes one thing at a time, and wants none of them to be a success after that. A slowest ten seconds of the programs is found by `moves/rates.py`: it weighs the rate that each writer reported for each interval with how much of the ten seconds the interval covers, sums over the writers, and advances by a second at a time.
 
 The digests show that a file changed since it was packed. They do not prove how a run was made; for that, make it yourself: [docs/setup.md](../docs/setup.md).
 

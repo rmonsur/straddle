@@ -83,6 +83,12 @@ def asked(*words):
     return {}
 
 
+def shape(name):
+    """What the machine is: its processors, its memory, and the image it runs."""
+    found = asked("machine", "get", name)
+    return {what: found.get(what) for what in ("cpus", "memory", "image")}
+
+
 def machine(name):
     found = asked("machine", "get", name)
     return {"on": found.get("on"), "phase": found.get("phase")}
@@ -90,7 +96,21 @@ def machine(name):
 
 def build(server):
     """Which programs run there, so that a result can be told from another build's."""
-    said = read(server, "sha256sum /usr/local/bin/virtax-worker /usr/local/bin/virtax-vmm | cut -c1-16; "
+    said = read(server, "sha256sum /usr/local/bin/virtax-worker /usr/local/bin/virtax-vmm | cut -d' ' -f1; "
                         "cat /sys/module/virtax_host/srcversion; uname -r; "
-                        "sudo grep -c '^move_late = true' /etc/virtax/worker.toml").split()
-    return dict(zip(("worker", "vmm", "host_module", "kernel", "move_late"), said))
+                        "sudo grep -c '^move_late = true' /etc/virtax/worker.toml; cat /usr/local/share/straddle-built-from").split()
+    return dict(zip(("worker", "vmm", "host_module", "kernel", "move_late", "built_from"), said))
+
+
+def clock_error(server):
+    """How far its clock may be off, in ms, as its own chrony has it."""
+    fields = read(server, "chronyc -c tracking").strip().split(",")
+    offset, delay, dispersion = (abs(float(fields[at])) for at in (4, 10, 11))
+    return round((offset + delay / 2 + dispersion) * 1000, 3)
+
+
+def revisions():
+    """The commit of these checks; with a + when something was changed since."""
+    def git(*words):
+        return subprocess.run(["git", *words], capture_output=True, text=True, check=True).stdout.strip()
+    return {"straddle": git("rev-parse", "HEAD") + ("+" if git("status", "--porcelain", "--untracked-files=no") else "")}

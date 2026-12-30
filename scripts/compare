@@ -8,7 +8,8 @@
 # STOCK, OFF and ON say how each is to end, as EXPECT of scripts/check-move, or
 # `skip`. The order changes from set to set. Each set takes about 20 minutes
 # over 1 Gbit/s; FIRST goes on from that set. Every machine that runs is ended by it.
-# All verdicts are printed at the end, whatever they are.
+# All verdicts are printed at the end, and it exits with 0 only if each move
+# ended as it was to.
 set -u
 cd "$(dirname "$0")/.." || exit 1
 . scripts/servers
@@ -16,7 +17,7 @@ cd "$(dirname "$0")/.." || exit 1
 # shellcheck disable=SC2034 # Read by name, as ${!build}.
 rate=${1:?a rate, such as 1gbit} stock=${2:?how stock ends} off=${3:?how off ends} on=${4:?how on ends} sets=${5:-3} from_set=${6:-1}
 orders=("stock off on" "off on stock" "on stock off")
-results=()
+results=() failed=0
 
 put_in_place() {
     case $1 in
@@ -36,8 +37,10 @@ for ((set = from_set; set <= sets; set++)); do
         last=$(ls -t logs/move-*.json 2> /dev/null | head -1)
         MACHINE=${machine:-none} BUILD=$build SET=$set EXPECT=$expect scripts/check-move "$rate"
         status=$? record=$(ls -t logs/move-*.json 2> /dev/null | head -1)
-        [ "$record" != "$last" ] || record="no record"
+        [ "$record" != "$last" ] || { record="no record"; [ "$status" != 0 ] || status=1; }
+        [ "$status" = 0 ] || failed=1
         results+=("set $set, $build: exit $status, $record")
     done
 done
 printf '%s\n' "${results[@]}"
+exit $failed

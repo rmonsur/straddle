@@ -2,10 +2,14 @@
 import contextlib
 import io
 import json
+import subprocess
 import tempfile
+import threading
 import unittest
 from pathlib import Path
+from unittest import mock
 
+import attempt
 import evidence
 import faults
 import journal
@@ -16,6 +20,10 @@ import shaping
 class Shaping(unittest.TestCase):
     said = "class htb 1:20 root leaf 8001: prio 0 rate 1Gbit ceil 1Gbit burst 256Kb"
 
+    def test_what_the_class_carried_is_read(self):
+        self.assertEqual(shaping.sent(self.said + "\n Sent 4096 bytes 3 pkt (dropped 0)\n rate 0bit 0pps"), 4096)
+        self.assertIsNone(shaping.sent(""))
+
     def test_the_rate_must_be_the_one_asked_for(self):
         self.assertTrue(shaping.is_as_asked("1gbit", self.said))
         self.assertTrue(shaping.is_as_asked("2500mbit", "rate 2500Mbit ceil"))
@@ -25,18 +33,45 @@ class Shaping(unittest.TestCase):
         self.assertFalse(shaping.is_as_asked("off", self.said))
 
 
+class Injection(unittest.TestCase):
+    def test_one_that_raises_stays_in_the_record_as_one_that_did_not_happen(self):
+        with mock.patch.object(attempt.faults, "happen", side_effect=RuntimeError("no answer")), mock.patch.object(threading, "excepthook"), \
+                mock.patch.object(attempt.servers, "vx", return_value=("moved", 0)), contextlib.redirect_stdout(io.StringIO()):
+            fault = attempt.move({"machine": "mch_1", "to": "two"}, "cut", {}, mock.Mock())["fault"]
+        self.assertEqual((fault["kind"], fault["happened"]), ("cut", False))
+        self.assertIn("no answer", fault["why"])
+
+
 class Faults(unittest.TestCase):
     def happened(self, kind, said, status=0):
         return faults.told(kind, "two", said, status)["happened"]
 
     def test_a_restart_shows_by_another_process(self):
-        self.assertTrue(self.happened("restart-target", "process 12\nbegan T10\nprocess 13\n"))
-        self.assertFalse(self.happened("restart-target", "process 12\nbegan T10\nprocess 12\n"))
+        self.assertTrue(self.happened("restart-target", "pending\nprocess 12\nbegan T10\nended T11\nprocess 13\n"))
+        self.assertFalse(self.happened("restart-target", "pending\nprocess 12\nbegan T10\nended T11\nprocess 12\n"))
+        self.assertFalse(self.happened("restart-target", "over\n"))
         self.assertFalse(self.happened("restart-target", "process 12\nbegan T10\n", 255))
 
     def test_a_cut_shows_by_what_it_dropped(self):
-        self.assertTrue(self.happened("cut", "began T10\ndropped 7\n"))
-        self.assertFalse(self.happened("cut", "began T10\ndropped 0\n"))
+        self.assertTrue(self.happened("cut", "pending\nbegan T10\nended T20\ndropped 7\n"))
+        self.assertFalse(self.happened("cut", "pending\nbegan T10\nended T20\ndropped 0\n"))
+        self.assertFalse(self.happened("cut", "pending\nbegan T10\ndropped 7\n"))
+
+    def test_nothing_is_broken_once_the_last_page_has_come(self):
+        """Runs the command itself, with programs in place of the server's."""
+        for journal, wanted in (("the rest is asked for id=mch_1", True), (f"{faults.OVER['target']} id=mch_1", False),
+                                (f"{faults.OVER['target']} id=mch_2", True)):
+            with tempfile.TemporaryDirectory() as at:
+                for name, body in (("sudo", 'exec "$@"'), ("journalctl", f"echo '{journal}'"), ("iptables", "echo '9 1 DROP tcp multiport'"),
+                                   ("sleep", ":"), ("systemctl", '[ "$1" = show ] && cat "$0.pid" || echo 13 > "$0.pid"')):
+                    Path(at, name).write_text(f"#!/bin/sh\n{body}\n")
+                    Path(at, name).chmod(0o755)
+                Path(at, "systemctl.pid").write_text("12\n")
+                for kind in ("restart-target", "cut"):
+                    done = subprocess.run(["bash", "-c", faults.command(kind, "target", "c", "mch_1")], capture_output=True, text=True,
+                                          env={"PATH": f"{at}:/usr/bin:/bin"})
+                    now = faults.told(kind, "two", done.stdout, done.returncode)
+                    self.assertEqual((now["pending"], now["happened"]), (wanted, wanted), done.stdout + done.stderr)
         self.assertFalse(self.happened("cut", ""))
 
 

@@ -1,0 +1,44 @@
+"""How fast a machine's writers wrote, from what each says of itself.
+
+A writer says about every second how fast it wrote since it last spoke. That
+holds for all of the time between the two. The rate of a window is the sum over
+all writers of what each wrote in it, over its length. The window goes forward
+by whole seconds, of the machine's own clock, from the first after the move began.
+"""
+import math
+
+WINDOW = 10
+
+
+def spells_of(samples, writers):
+    """Of each writer: (from, to, MB/s), one after another."""
+    spells = []
+    for who in map(str, range(writers)):
+        own = [(float(match["at"]), float(match["rate"])) for match in samples if match["who"] == who]
+        spells.append([(began, ended, rate) for (began, _), (ended, rate) in zip(own, own[1:])])
+    return spells
+
+
+def rate_in(spells, start):
+    end = start + WINDOW
+    return sum(max(0.0, min(end, ended) - max(start, began)) * rate for own in spells for began, ended, rate in own) / WINDOW
+
+
+def windows(samples, writers, since):
+    """The rate in every window that all writers' words cover."""
+    spells = spells_of(samples, writers)
+    if not all(spells):
+        return []
+    first = max(math.ceil(since), math.ceil(max(own[0][0] for own in spells)))
+    last = math.floor(min(own[-1][1] for own in spells)) - WINDOW
+    return [rate_in(spells, start) for start in range(first, last + 1)]
+
+
+def tell(before, after, writers):
+    """The undisturbed rate, the slowest, and the last."""
+    if not before or not after:
+        return []
+    earlier, since = windows(before, writers, 0), windows(after, writers, max(float(match["at"]) for match in before))
+    if not earlier or not since:
+        return []
+    return [f"  all writers together: {earlier[-1]:.0f} MB/s in the {WINDOW} s before, {min(since):.0f} in the slowest {WINDOW} s since, {since[-1]:.0f} in the last"]

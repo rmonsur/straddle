@@ -101,6 +101,7 @@ def draw(seen):
     member = f"{colour}{words:<32}{END}"
     rows = [f"  {BOLD}A server is drained, and starts again at once{END}   {DIM}{time.monotonic() - seen.began:4.0f} s{END}", "",
             *watch.boxes(seen.at, "[ 4 programs, 4 GiB ]", ""), f"  {'':38}{member}", "",
+            f"  {DIM}seconds since virtax was asked, when this computer heard of it{END}",
             *(f"  {when:4.0f} s  {what}" for when, what in seen.told), "", *(f"  {line}" for line in seen.verdict)]
     sys.stdout.write("\033[H" + "".join(f"{row}\033[K\n" for row in rows) + "\033[J")
     sys.stdout.flush()

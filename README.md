@@ -30,7 +30,7 @@ sequenceDiagram
     Note over one: the last page has gone: its memory is given back
 ```
 
-A Postgres in a machine with 6 GiB of memory rewrites 3 GB of tables without a pause. A client in a second machine, on the first server all the time, has one order after another confirmed over one connection. The database moves over 1 Gbit/s:
+A Postgres in a machine with 6 GiB of memory rewrites 3 GB of tables without a pause. A client in a second machine, on the first server all the time, has one order after another confirmed over one connection. The database moves over 1 Gbit/s. The rewritten tables are `UNLOGGED`, to keep memory busy and not the disk; the orders are in an ordinary table. This shows that one client loses no confirmed order in a move, not what a crash of the machine would do:
 
 | | virtax 0.1.23 | with late pages |
 |---|---|---|
@@ -58,7 +58,7 @@ We broke things while the pages were still coming. Each time every page arrived,
 
 | | Longest a program could not write |
 |---|---|
-| The network between the servers cut for 10 s | 10.3 s |
+| The connections between the two workers cut for 10 s | 10.3 s |
 | The new server's worker started again | 2.2 s |
 | The old server's worker started again | 11.3 s |
 | The old server drained, and told to start again at once, three times | 0.7 s |

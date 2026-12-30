@@ -5,6 +5,10 @@ set -eu
 cd "$(dirname "$0")/.."
 . scripts/servers
 at=$(public dev)
+# What is built from this copy says which commits it is of; + where files differ.
+commit_of() { echo "$1@$(git -C "../$1" rev-parse HEAD)$([ -z "$(git -C "../$1" status --porcelain --untracked-files=no)" ] || echo +)"; }
+built_from="$(commit_of virtax-straddle),$(commit_of straddle)"
 rsync -az --delete --exclude target --exclude .cloud --exclude .git --exclude .cluster --exclude .known_hosts --exclude logs \
     -e "ssh $(ssh_options dev)" \
     ../straddle ../virtax-straddle "ubuntu@$at:"
+scripts/dev run "echo '$built_from' > built-from"

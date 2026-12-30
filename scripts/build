@@ -18,6 +18,9 @@ if [ "${1:-}" = setup ]; then
 fi
 . "$HOME/.cargo/env"
 
+# So that a build that fails is not taken for the one it was to be.
+rm -f build/release/built-from
+
 echo "== the programs for the guest and the checks"
 (cd straddle && CARGO_TARGET_DIR=$HOME/build/tools cargo build --release --bins --target "$target")
 for tool in "${tools[@]}"; do cp "build/tools/$target/release/$tool" .; done
@@ -35,5 +38,7 @@ mkdir -p module
 # The worker's build makes it, from Zig written out as C; the newest is ours.
 find build/release/build -name virtax_host.ko -printf '%T@ %p\n' | sort -n | tail -1 | cut -d' ' -f2- |
     xargs -I{} cp {} module/
+
+cp built-from build/release/built-from
 
 ls -l module/virtax_host.ko build/release/virtax-worker build/release/virtax-vmm build/release/examples/straddle-boot kernel/bzImage initramfs
