@@ -85,8 +85,10 @@ def asked(*words):
 
 def shape(name):
     """What the machine is: its processors, its memory, and the image it runs."""
-    found = asked("machine", "get", name)
-    return {what: found.get(what) for what in ("cpus", "memory", "image")}
+    is_now = asked("machine", "get", name).get("shape") or {}
+    disks = [device["disk"] for device in is_now.get("devices", []) if device.get("name") == "boot"]
+    says = asked("disk", "get", disks[0]).get("says") or {} if disks else {}
+    return {"cpus": is_now.get("cpus"), "memory": is_now.get("memory"), "image": says.get("image")}
 
 
 def machine(name):

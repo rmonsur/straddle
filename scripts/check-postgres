@@ -20,8 +20,8 @@ if [ -z "$database" ]; then
     sh=(--env POSTGRES_HOST_AUTH_METHOD=trust --env "JOBS=${JOBS:-4}" --env "TABLES=${TABLES:-64}" --command sh --command -c)
     network=$(vx network create --name orders --json | field id)
     [ -n "$network" ] || exit 1
-    database=$(make database postgres:17-alpine moves/database.sh "${sh[@]}" --cpus 4 --memory 6G --net "eth0=$network" --known-as eth0=db --on one)
-    client=$(make client postgres:17-alpine moves/orders.sh "${sh[@]}" --memory 512M --net "eth0=$network" --on one)
+    database=$(make database "$POSTGRES" moves/database.sh "${sh[@]}" --cpus 4 --memory 6G --net "eth0=$network" --known-as eth0=db --on one)
+    client=$(make client "$POSTGRES" moves/orders.sh "${sh[@]}" --memory 512M --net "eth0=$network" --on one)
     [ -n "$database" ] && [ -n "$client" ] || exit 1
     sleep 60
 fi

@@ -25,6 +25,11 @@ slowed() {
         sudo tc filter add dev ens4 parent 1: protocol ip prio 2 u32 match ip dst $2/32 flowid 1:20; }"
 }
 
+# The images of the machines, by digest: a tag may be another image tomorrow.
+PYTHON=python:3-alpine@sha256:13776e2caf0d34b5e76aedb7cec8682d4912b694e2cfda15ec7391124c1d211b
+# shellcheck disable=SC2034 # scripts/check-postgres reads it.
+POSTGRES=postgres:17-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
+
 # running NAME: the id of the machine of that name that runs, if there is one.
 running() {
     vx machine list --json | python3 -c "
@@ -63,6 +68,6 @@ both_alive() {
 # make_writers [CREATE-OPTIONS...]: the id of a new machine of PROCS writers of
 # MIB MiB each.
 make_writers() {
-    make mover python:3-alpine moves/writer.py --command python3 --command -c --cpus "${PROCS:-4}" \
+    make mover "$PYTHON" moves/writer.py --command python3 --command -c --cpus "${PROCS:-4}" \
         --memory "${MEMORY:-6G}" --env "PROCS=${PROCS:-4}" --env "MIB=${MIB:-1024}" "$@"
 }
