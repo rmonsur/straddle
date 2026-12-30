@@ -1,0 +1,22 @@
+  One Linux, on two servers   mch_653da59d40168d06f5c9
+
+  server one                            server two
+  dev: virtax-vmm, process 38505        dev2: virtax-vmm, process 2778
+  virtax-cpu-0 ran  14.7 s              virtax-cpu-1 ran   3.4 s
+  515 MiB of its memory                 510 MiB of its memory
+  pages sent         45,991             pages sent         48,287
+  pages received     48,287             pages received     45,991
+
+  its console
+  nproc
+  2
+  straddle#
+  straddle-work
+  straddle-work: one processor counts the primes in 6.30s
+  straddle-work: processor 0 searched 4900000 numbers
+  straddle-work: processor 1 searched 5100000 numbers
+  straddle-work: one processor counts the primes in 6.28s
+  straddle-work: 2 processors count them in 3.86s, 1.62 times as fast
+  straddle-work: 2 threads, 664579 primes, 40000 adds, 4000 locked adds, 4.2s
+  straddle#
+
