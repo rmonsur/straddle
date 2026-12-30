@@ -93,6 +93,10 @@ class LateMove(unittest.TestCase):
                      {name: {"before": 0, "after": 10000, "stayed": False} for name in ("one", "two")}):
             self.expect("INCOMPLETE", judged(link=link))
 
+    def test_a_worker_that_started_again_asks_for_all_and_is_sent_what_it_lacks(self):
+        again = PULL.replace("T04", "T10").replace("bytes=4096", "bytes=99999999")
+        self.expect("PASS", judged(target=(PULL, RUN, again, CAME)))
+
     def test_a_journal_that_names_another_server_is_wrong(self):
         self.expect("FAIL", judged(source=(ROUND, SWITCH.replace("to=two", "to=one"), RELEASE)))
         self.expect("FAIL", judged(target=(PULL.replace("from=one", "from=two"), RUN, CAME)))

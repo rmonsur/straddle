@@ -74,7 +74,10 @@ def carried(record, source, target):
     if forgot or record.get("rate") == "off":
         return unshown
     before, after = ((link.get(record["from"]) or {}).get(when) for when in ("before", "after"))
-    told = sum(event.number("sent_bytes") for event in named("round", source)) + sum(event.number("bytes") for event in named("complete", target))
+    # What was missing at the switch. A worker that starts again asks for all of
+    # the memory, and is sent only what it lacks.
+    missing = [event.number("bytes") for event in named("pull", target)[:1]]
+    told = sum([event.number("sent_bytes") for event in named("round", source)] + missing)
     if before is None or after is None or not 0 < told <= after - before:
         unshown.append("that the slowed network carried the move")
     return unshown

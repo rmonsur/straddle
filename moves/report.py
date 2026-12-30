@@ -51,8 +51,10 @@ def tell_pages(target):
         f = event.fields
         if ran:
             yield f"every page there {later(event.utc, ran[0].utc).strip()}, by that server's clock"
-        # A worker that started again counts from then on.
-        yield f"the worker that ended it fetched for {event.number('took_ms') / 1000:.1f} s, at {f['mb_per_s']} MB/s"
+        # A worker that started again counts its time from then on, and all of the memory as fetched.
+        again = len(named("pull", target)) > 1
+        yield (f"the worker that ended it had started again, and fetched for {event.number('took_ms') / 1000:.1f} s" if again
+               else f"the worker fetched for {event.number('took_ms') / 1000:.1f} s, at {f['mb_per_s']} MB/s")
         yield (f"waited for pages {f['waited_for']} times: median {event.number('wait_us_median') / 1000:.1f} ms, "
                f"99 % {event.number('wait_us_99') / 1000:.1f} ms; {f['asked_again']} calls made again")
 
