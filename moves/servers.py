@@ -7,6 +7,8 @@ import time
 SERVERS = {"one": "dev", "two": "dev2"}
 SSH_FAILED = 255
 TRIES = 4
+# A reading changes nothing, so it may wait until this computer has its network again.
+READING_TRIES = 60
 # The last line of what was read whole: a connection that broke has none.
 WHOLE = "-- read whole --"
 UNIT = "virtax-worker"
@@ -29,7 +31,7 @@ def on(server, command, tries=1):
 
 def read(server, command):
     """What a command that changes nothing printed, whole or not at all."""
-    for left in reversed(range(TRIES)):
+    for left in reversed(range(READING_TRIES)):
         out, _ = on(server, f"{command}; echo '{WHOLE}'")
         said, end, _ = out.rpartition(WHOLE)
         if end:

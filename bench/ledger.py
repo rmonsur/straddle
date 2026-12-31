@@ -11,11 +11,14 @@ import hashlib
 import json
 import subprocess
 import sys
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 
 FIRST = "0" * 64
 OPENS, CLOSES = "START", "END"
+# For ten minutes: nothing is begun while its line cannot be pushed.
+PUSHES, PAUSE = 60, 10
 
 
 def digest(line):
@@ -47,7 +50,13 @@ def publish(file, message):
         subprocess.run(["git", "-C", str(file.parent), *words], check=True, stdout=subprocess.DEVNULL)
     git("add", file.name)
     git("commit", "--quiet", "-m", message)
-    git("push", "--quiet", "origin", "HEAD")
+    for left in reversed(range(PUSHES)):
+        try:
+            return git("push", "--quiet", "origin", "HEAD")
+        except subprocess.CalledProcessError:
+            if not left:
+                raise
+            time.sleep(PAUSE)
 
 
 def main():
