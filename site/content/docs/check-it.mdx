@@ -6,7 +6,7 @@ description: From one minute without a server to an hour with two
 ## Judge our recordings again
 
 ```bash
-python3 moves/evidence.py check          # the verdict on every run of 30 December
+python3 moves/evidence.py check          # the verdict on every run of 30 and 31 December
 shasum -c EVIDENCE.sha256                # no file changed since it was packed
 python3 -m unittest discover moves       # leaves out or changes one thing at a time: no such run may pass
 ```

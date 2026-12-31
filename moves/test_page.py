@@ -16,6 +16,12 @@ class Page(unittest.TestCase):
         for word in ("src=", "fetch(", "@import", "url("):
             self.assertNotIn(word, text)
 
+    def test_every_run_the_ledger_began_is_told(self):
+        lines = [json.loads(line) for line in (page.ANNOUNCED / "ledger.jsonl").read_text().splitlines()]
+        begun = [line["slot"] for line in lines if line["event"] == "START"]
+        self.assertEqual([run["slot"] for run in page.announced()], begun)
+        self.assertIn("INCOMPLETE", [run["outcome"] for run in page.announced()])
+
 
 if __name__ == "__main__":
     unittest.main()

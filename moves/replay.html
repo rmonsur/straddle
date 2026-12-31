@@ -68,7 +68,7 @@ function show(){
   options=kinds.map(k=>k[2]); const rows=D.bench.filter(x=>x.workload===kinds[trial][0]&&x.rate===kinds[trial][1]);
   hero='<small>Time until vx returned · seconds</small>'+rows.filter(x=>x.vx).map(x=>bar(x.arm,x.vx,300,x.vx+' s · '+x.outcome.replace('COMPLETE_','').replace('POLICY_','').toLowerCase().replaceAll('_',' '),!x.outcome.startsWith('COMPLETE'))).join('');
   more=pane('Rules first','Every start is in a ledger','The order, the seed and the second of each move came from one round of a public random beacon that was named before it existed. A run that began cannot be left out unseen.')+pane('Independent workload','pgbench as it ships','The database must hold every transaction pgbench saw finish, and every balance must add up. The team still ran this on its own servers.');
-  body=table(['Run','Arm','Outcome','vx','Hold','Restore → last','What the programs saw'],rows.map(x=>[x.name.split('-')[1],x.arm,x.outcome,x.vx?x.vx+' s':'—',x.hold_ms?x.hold_ms+' ms':'—',x.tail?sec(x.tail):'—',x.said]));
+  body=table(['Run','Arm','Outcome','vx','Hold','Restore → last','What the programs saw'],rows.map(x=>[x.slot,x.arm+(x.slot.startsWith('again')?' (extra, outside the plan)':''),x.outcome,x.vx?x.vx+' s':'—',x.hold_ms?x.hold_ms+' ms':'—',x.tail?sec(x.tail):'—',x.said]));
   note='In the order of the ledger. One run per arm: an observation, not a rate of success.';
  }else{
   const rows=Object.entries(D.split);hero=card('1.62–1.75×','Split guest vs its one-CPU run','The conventional two-CPU VM reached 1.94–1.96×. The split guest demonstrates placement across workers and pays a performance cost.');

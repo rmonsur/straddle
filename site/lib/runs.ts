@@ -24,6 +24,7 @@ export interface Run {
 
 export interface Announced {
   name: string;
+  slot: string;
   workload: 'pgbench' | 'writers';
   rate: string;
   arm: Arm;

@@ -40,7 +40,7 @@ def numbers():
     told = page.numbers()
     compared = [run for run in told["runs"] if run["group"] == "compared"]
     lines = [{"name": run["name"], "role": run["role"], "set": run["series_set"], "points": speed(page.SHOWN / "compared" / run["name"])} for run in compared]
-    pgbench = [{"name": run["name"], "arm": run["arm"], "points": transactions_of(run)} for run in told["bench"] if run["workload"] == "pgbench"]
+    pgbench = [{"name": run["name"], "arm": run["arm"], "points": transactions_of(run)} for run in told["bench"] if run["workload"] == "pgbench" and run["slot"] != run["name"]]
     return {**told, "speed": lines, "pgbench": pgbench}
 
 

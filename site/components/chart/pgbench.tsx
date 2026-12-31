@@ -11,14 +11,14 @@ import type { Mode } from './theme';
 
 const [FROM, TO, STEP] = [-60, 420, 100];
 const ROOM = 1.15;
-const [THIN, THICK] = [1, 2];
+const WIDTH = 2;
 const lines = data.pgbench;
 const top = Math.ceil((Math.max(0, ...lines.flatMap(({ points }) => points.map(([, rate]) => rate))) * ROOM) / 100) * 100;
 
 function options(mode: Mode): ChartGPUOptions {
   return optionsOf({
     mode,
-    series: lines.map(({ name, arm, points }) => ({ type: 'line', name: NAMES[arm], id: name, data: points, color: COLOURS[mode][arm], lineStyle: { width: arm === 'none' ? THIN : THICK } })),
+    series: lines.map(({ name, arm, points }) => ({ type: 'line', name: NAMES[arm], id: name, data: points, color: COLOURS[mode][arm], lineStyle: { width: WIDTH } })),
     x: { name: 'Seconds since the move was asked for', min: FROM, max: TO, tick: (value) => (value % STEP === 0 ? String(value) : null) },
     y: { name: 'Transactions a second', max: top },
     marks: moment(mode, 0, 'the move is asked for', top * 0.97),

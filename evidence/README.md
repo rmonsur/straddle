@@ -3,13 +3,26 @@
 What our checks read from the servers, for anyone to judge again. It needs Python 3.9 and nothing else: no server, no network.
 
 ```bash
-python3 moves/evidence.py check                # the verdict on each run of 30 December
+python3 moves/evidence.py check                # the verdict on each run of 30 and 31 December
 python3 evidence/2026-12-28/replay.py          # the runs of 28 December; --step waits for Enter after each
 ```
 
+## 31 December, the announced benchmark
+
+`2026-12-31-announced/`, by [rules that were public first](../docs/benchmark.md), which also say what came out:
+
+| Directory | What | Verdicts |
+|---|---|---|
+| the directory itself | The runs of the plan, and one more, `again1edfd90`, for the one whose record was lost. `ledger.jsonl` and `plan.tsv` are as they were pushed | `EXPECTED_ABORT` for the four programs over 1 Gbit/s with stock and off, `PASS` for all others |
+| `lost/` | What had been read of `edfd904544e2` when the laptop lost its network. Of the new server nothing of the machine shows, as in every move that is called off. There is no verdict on it | |
+| `trial/` | Two runs of pgbench from before the announcement, to try the tools, with the ledger of the trial | `PASS` |
+| `faults/` | Late pages with the network cut, and either worker started again, once more | `PASS` |
+
+`NAME.seconds` is how many transactions of pgbench ended in each second, `.spans` what that comes to before and since the move, `.out` what pgbench said at its end, `.sums` what the database holds.
+
 ## 30 December, the second series
 
-`2026-12-30-second/` is what the README's numbers are from. We had made the checks stricter, and then ran everything again with them:
+`2026-12-30-second/` is what the README's numbers are from, but for those of the announced benchmark. We had made the checks stricter, and then ran everything again with them:
 
 | Directory | What | Verdicts |
 |---|---|---|

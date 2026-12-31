@@ -11,7 +11,20 @@ We made the runs in [Results](/docs/results) with our own programs, in an order 
 
 It is still our run, on our two servers.
 
+## What came out
+
+- **pgbench gains nothing from late pages.** virtax moves it by itself, in 50 s, and so does our build. Late pages were never used. All 2,243,174 transactions were in the database after.
+- **The four programs over 1 Gbit/s move only with late pages.** Everything else calls that move off.
+- **Over 2.5 Gbit/s** all three move the ordinary way.
+
 <BenchTable />
+
 <PgbenchChart />
+
+pgbench is faster after the move in all three. That is no merit of the move: its client stays on the first server, and probably took from the same processors before.
+
+## What went wrong
+
+The laptop that runs the checks lost its network while one run was being read. That run is in the table without a result, and was not begun again. We made one more like it at the end, outside the plan. The draw also gave the same order in all three blocks, by chance, so a server that drifted could look like a difference between the builds.
 
 [The rules in full](/docs/reference/benchmark-rules), and how to run it yourself.

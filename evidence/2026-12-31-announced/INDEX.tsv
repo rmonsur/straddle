@@ -1,0 +1,11 @@
+bench-140da222d426-writers-1gbit-none	PASS	cb283271c65c45e5
+bench-3dcfcfc27863-writers-2500mbit-stock	PASS	028252658083fdf9
+bench-807107c755e0-writers-1gbit-off	EXPECTED_ABORT	c721d67c894e3f10
+bench-913d06be58ae-pgbench-1gbit-off	PASS	e324a3d2813c472f
+bench-9f6082a64749-writers-2500mbit-off	PASS	a6b0896380f0d286
+bench-a141e5dd6003-pgbench-1gbit-stock	PASS	964e1bbf0bbfdd3c
+bench-aa01241e9eed-writers-1gbit-on	PASS	a933a4ff9282bdf4
+bench-again1edfd90-writers-1gbit-stock	EXPECTED_ABORT	f74a58657afab5a2
+bench-bb030bfd07b4-pgbench-1gbit-on	PASS	19c0f783c90a5c3f
+bench-cff3ec2ec80d-pgbench-1gbit-none	PASS	c00961410cfce3d8
+bench-d11d0f3119ac-writers-2500mbit-on	PASS	5a5f6debad073174

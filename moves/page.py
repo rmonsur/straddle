@@ -24,6 +24,7 @@ SHOWN = evidence.ROOT / "2026-12-30-second"
 ANNOUNCED = evidence.ROOT / "2026-12-31-announced"
 GROUPS = ("compared", "drain", "faster", "faults", "postgres")
 MICRO_IN_MILLI = 1000
+SLOT = ("slot", "workload", "rate", "arm", "after_s", "outcome")
 
 
 def role(record):
@@ -82,19 +83,25 @@ def of_bench(line, log):
     switched = named("switch", events(report.text(log, "source"), record["machine"]))
     ran = [event for event in named("run", target) if event.fields.get("restored") == "true"]
     came = named("complete", target)
-    return {"name": log.name, **{name: line[name] for name in ("slot", "workload", "rate", "arm", "after_s", "outcome")}, "vx": record.get("vx_seconds"), "said": said,
+    return {"name": log.name, **{name: line[name] for name in SLOT}, "vx": record.get("vx_seconds"), "said": said,
             **({"hold_ms": switched[0].number("held_us") / MICRO_IN_MILLI} if switched else {}),
             **({"tail": round(seconds_between(ran[0].utc, came[-1].utc), 3)} if ran and came else {})}
 
 
+def without_record(line):
+    """A run that began and whose record was lost: it is told as well."""
+    return {"name": line["slot"], **{name: line[name] for name in SLOT}, "vx": None, "said": line.get("why", "").replace("_", " ")}
+
+
 def announced():
-    """What the ledger has begun and has files of, in its order."""
+    """All that the ledger says was begun, in its order, whether or not there are files of it."""
     if not ANNOUNCED.exists():
         return []
     told = [json.loads(line) for line in (ANNOUNCED / "ledger.jsonl").read_text().splitlines()]
     ends = {line["slot"]: line for line in told if line["event"] == "END"}
     files = {log.name.split("-")[1]: log for log in logs(ANNOUNCED)}
-    return [of_bench({**line, **ends[line["slot"]]}, files[line["slot"]]) for line in told if line["event"] == "START" and line["slot"] in files]
+    begun = [{**line, **ends[line["slot"]]} for line in told if line["event"] == "START" and "arm" in line]
+    return [of_bench(line, files[line["slot"]]) if line["slot"] in files else without_record(line) for line in begun]
 
 
 def logs(directory):

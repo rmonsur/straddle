@@ -4,7 +4,7 @@
 
 - **Base:** [virtax](https://virtax.dev) 0.1.23 @ `5e2917f34`
 - **Changed virtax:** [rmonsur/virtax-straddle](https://github.com/rmonsur/virtax-straddle), branch `entry`; measured build @ `3c516ffc9`
-- **Evidence:** [evidence/](evidence/README.md), 59 recorded runs, sealed by `EVIDENCE.sha256`
+- **Evidence:** [evidence/](evidence/README.md), 75 recorded runs, sealed by `EVIDENCE.sha256`
 - **Site for judges:** [rmonsur.github.io/straddle](https://rmonsur.github.io/straddle/)
 - **Video:** [2 min 40 s](docs/straddle.mp4)
 
@@ -18,7 +18,7 @@
 
 ## Abstract
 
-virtax moves a running machine by copying its memory while it runs, and calls the move off when the machine writes faster than the network carries. The server under such a machine cannot be emptied: with one on it, `vx node drain` had not ended after 2 h 18 min and 37 moves. We change virtax 0.1.23 so that the machine runs on the new server before all of its memory is there. The pages it touches come first and the rest right after. The same machine then moves in 84 s, stands still for 0.15 s, and its server is drained in 93 to 96 s, four of four times. No page was wrong and no confirmed order was lost, also when the network was cut and either worker was started again on the way. The price is that until the last page has come, 28 to 48 s in our runs, losing either server loses the machine; a normal shutdown waits for that page, a cut in the power does not. A second part, an experiment, runs one Linux guest on two servers at once, with a processor and half of the memory on each. All runs are our own, on two rented servers, and what they logged can be judged again without a server.
+virtax moves a running machine by copying its memory while it runs, and calls the move off when the machine writes faster than the network carries. The server under such a machine cannot be emptied: with one on it, `vx node drain` had not ended after 2 h 18 min and 37 moves. We change virtax 0.1.23 so that the machine runs on the new server before all of its memory is there. The pages it touches come first and the rest right after. The same machine then moves in 84 s, stands still for 0.15 s, and its server is drained in 93 to 96 s, four of four times. No page was wrong and no confirmed order was lost, also when the network was cut and either worker was started again on the way. The price is that until the last page has come, 28 to 49 s in our runs, losing either server loses the machine; a normal shutdown waits for that page, a cut in the power does not. A second part, an experiment, runs one Linux guest on two servers at once, with a processor and half of the memory on each. All runs are our own, on two rented servers, and what they logged can be judged again without a server.
 
 ## Contents
 
@@ -173,7 +173,28 @@ Over 2.5 Gbit/s all three virtaxes move the machine of Table 2 the ordinary way 
 
 ### 4.6 A benchmark announced beforehand
 
-`pgbench`, in an order drawn from a public random number that is named before it exists, with a ledger in which no run can disappear. [Its rules](docs/benchmark.md) are public. The runs are not made yet.
+On 31 December we ran `pgbench` and the four programs again, by [rules](docs/benchmark.md) that were public first. The order came from a public random number, named before it existed, and every run is in a [public ledger](https://github.com/rmonsur/straddle/tree/ledger) from before it began.
+
+**Table 5.** One run each, and when `vx` answered.
+
+| | virtax 0.1.23 | our build, late pages off | our build, late pages on |
+|---|---|---|---|
+| pgbench, 1 Gbit/s | moved, 50 s | moved, 50 s | moved, 51 s |
+| Four programs, 1 Gbit/s | record lost; the extra run: called off, 221 s | called off, 221 s | **moved with late pages, 83 s** |
+| Four programs, 2.5 Gbit/s | moved, 46 s | moved, 44 s | moved, 44 s |
+
+**pgbench gains nothing from late pages.** virtax moves it by itself, and late pages were never used. All 2,243,174 transactions of the four runs, one of them without a move, were in the database after, with every balance right.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/chart-pgbench-dark.png">
+  <img alt="Line chart of pgbench's transactions a second in four runs. The three that move fall to between 550 and 670 during the move, then run at about 1200. The one that does not move stays near 1100." src="docs/img/chart-pgbench-light.png">
+</picture>
+
+**Figure 7.** pgbench through a move. It is faster after it in all three, probably because its client stays on the first server and no longer takes from the same processors.
+
+**The four programs move only with late pages**, as on the day before: held still for 0.16 s, the last page 37 s later, no page wrong, and at most 0.92 s in which a program could not write. That is longer than any in Table 2.
+
+The laptop that runs the checks lost its network while one run was being read, so that run is `INCOMPLETE`. We made one more like it at the end, outside the plan. The draw gave the same order in all three blocks, so a server that drifted could look like a difference.
 
 ## 5. One machine on two servers
 
@@ -182,11 +203,11 @@ Over 2.5 Gbit/s all three virtaxes move the machine of Table 2 the ordinary way 
   <img alt="vx starts a worker on each server. Each runs a VMM with the straddle engine, and pages pass between them, encrypted. One Linux guest spans both." src="docs/img/split-guest-light.svg">
 </picture>
 
-**Figure 7.** One Linux guest, with a processor and half of its memory on each server.
+**Figure 8.** One Linux guest, with a processor and half of its memory on each server.
 
 When a processor touches a page that the other server holds, the page comes over an encrypted connection. virtax's own `vx` starts such a machine, stops it and opens its console.
 
-**Table 5.** Counting primes on two processors, against one. Three runs each.
+**Table 6.** Counting primes on two processors, against one. Three runs each.
 
 | | |
 |---|---|
@@ -213,6 +234,7 @@ Neither idea is new in itself. QEMU can finish a move this way, where it is call
 - A worker killed in one short moment, after the cluster agreed the switch and before it wrote down that it owes pages, loses the machine. We have not seen it, and nothing rules it out.
 - A machine whose *disk* is written faster than the network carries is still called off, and runs on where it was.
 - All runs are ours, on two servers that are virtual machines themselves. The digests show that a recording changed since it was packed, not how it was made.
+- The announced benchmark has one run for each case. It shows what happened, not how often it does.
 - For 14 of the runs, that no other machine ran beside them is our word, and not in the data.
 - Seven runs were set up wrongly. They are kept in `spoiled/`, and no number here is from them.
 - The machine on two servers has two processors, at most 3 GiB of memory and no network, and cannot be paused, moved or saved.
@@ -222,7 +244,7 @@ Neither idea is new in itself. QEMU can finish a move this way, where it is call
 **Judge our recordings again.** It needs Python 3.9, and no server or network:
 
 ```bash
-python3 moves/evidence.py check          # the verdict on every run of 30 December
+python3 moves/evidence.py check          # the verdict on every run of 30 and 31 December
 shasum -c EVIDENCE.sha256                # no file changed since it was packed
 python3 -m unittest discover moves       # runs with one thing changed must not pass
 ```
@@ -237,7 +259,7 @@ scripts/check-vx                         # section 5
 scripts/compare 1gbit abort abort late 1 # the three virtaxes in turn; ends every machine that runs
 ```
 
-**Table 6.** Pinned versions.
+**Table 7.** Pinned versions.
 
 | | |
 |---|---|
@@ -248,7 +270,7 @@ scripts/compare 1gbit abort abort late 1 # the three virtaxes in turn; ends ever
 
 ## 10. Platforms used
 
-**Table 7.** Where each part ran.
+**Table 8.** Where each part ran.
 
 | Platform | What ran there | Cost |
 |---|---|---|
