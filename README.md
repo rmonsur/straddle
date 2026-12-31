@@ -173,28 +173,31 @@ Over 2.5 Gbit/s all three virtaxes move the machine of Table 2 the ordinary way 
 
 ### 4.6 A benchmark announced beforehand
 
-On 31 December we ran `pgbench` and the four programs again, by [rules](docs/benchmark.md) that were public first. The order came from a public random number, named before it existed, and every run is in a [public ledger](https://github.com/rmonsur/straddle/tree/ledger) from before it began.
+On 31 December we ran `pgbench` and the four programs again, by [rules](docs/benchmark.md) that were public first. The order came from a public random number, named before it existed, and every run is in a [public ledger](https://github.com/rmonsur/straddle/tree/ledger) from before it began. We ran it ourselves.
+
+> **The moves began later than the draw said.** Setting up took longer than the drawn second. For the four programs over 1 Gbit/s the load had run for at least 89 s when we asked for the move, and not for 63. We kept every result, and did not write down the exact moment. The results show which moves ended under a steady load, and not what a move at that second does to speed. [More](docs/benchmark.md#where-we-did-not-keep-to-the-rules)
 
 **Table 5.** One run each, and when `vx` answered.
 
 | | virtax 0.1.23 | our build, late pages off | our build, late pages on |
 |---|---|---|---|
 | pgbench, 1 Gbit/s | moved, 50 s | moved, 50 s | moved, 51 s |
-| Four programs, 1 Gbit/s | record lost; the extra run: called off, 221 s | called off, 221 s | **moved with late pages, 83 s** |
+| Four programs, 1 Gbit/s | **`INCOMPLETE`** | called off, 221 s | **moved with late pages, 83 s** |
+| &nbsp;&nbsp;an extra run, outside the draw | called off, 221 s | | |
 | Four programs, 2.5 Gbit/s | moved, 46 s | moved, 44 s | moved, 44 s |
 
-**pgbench gains nothing from late pages.** virtax moves it by itself, and late pages were never used. All 2,243,174 transactions of the four runs, one of them without a move, were in the database after, with every balance right.
+**The four programs moved only with late pages**, as on the day before: held still for 0.16 s, the last page 37 s after the machine ran there, no page wrong, and at most 0.92 s in which a program could not write. That is longer than any in Table 2.
+
+**pgbench moved the ordinary way in all three**, and late pages were never used. In the four runs, one of them without a move, pgbench saw 2,243,174 transactions finish, and the history tables had as many rows, with every balance right. Each of another client's 19,810 confirmed orders was found by its number.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/img/chart-pgbench-dark.png">
-  <img alt="Line chart of pgbench's transactions a second in four runs. The three that move fall to between 550 and 670 during the move, then run at about 1200. The one that does not move stays near 1100." src="docs/img/chart-pgbench-light.png">
+  <img alt="Line chart of pgbench's transactions a second in four runs. The three that move stay near 1100 for about 25 seconds after the scheduled second, fall to between 570 and 740 at their lowest, and later run at about 1140 to 1420. The one that does not move stays between 970 and 1240." src="docs/img/chart-pgbench-light.png">
 </picture>
 
-**Figure 7.** pgbench through a move. It is faster after it in all three, probably because its client stays on the first server and no longer takes from the same processors.
+**Figure 7.** pgbench in four single runs, counted from the scheduled second. The moves were asked for after it. The runs do not show that a move makes pgbench faster, nor that our build costs nothing: after a move the database is on another server than its client, which alone may change its speed.
 
-**The four programs move only with late pages**, as on the day before: held still for 0.16 s, the last page 37 s later, no page wrong, and at most 0.92 s in which a program could not write. That is longer than any in Table 2.
-
-The laptop that runs the checks lost its network while one run was being read, so that run is `INCOMPLETE`. We made one more like it at the end, outside the plan. The draw gave the same order in all three blocks, so a server that drifted could look like a difference.
+The laptop that runs the checks lost its network while one run was being read, so that run is `INCOMPLETE`. Its log shows the move called off, and not after how long. We made one more like it at the end, outside the plan. The draw gave the same order in all three blocks, so a server that drifted could look like a difference.
 
 ## 5. One machine on two servers
 
@@ -234,7 +237,7 @@ Neither idea is new in itself. QEMU can finish a move this way, where it is call
 - A worker killed in one short moment, after the cluster agreed the switch and before it wrote down that it owes pages, loses the machine. We have not seen it, and nothing rules it out.
 - A machine whose *disk* is written faster than the network carries is still called off, and runs on where it was.
 - All runs are ours, on two servers that are virtual machines themselves. The digests show that a recording changed since it was packed, not how it was made.
-- The announced benchmark has one run for each case. It shows what happened, not how often it does.
+- The announced benchmark has one run for each case. It shows what happened, not how often it does. Its moves began later than its rules said.
 - For 14 of the runs, that no other machine ran beside them is our word, and not in the data.
 - Seven runs were set up wrongly. They are kept in `spoiled/`, and no number here is from them.
 - The machine on two servers has two processors, at most 3 GiB of memory and no network, and cannot be paused, moved or saved.
@@ -246,6 +249,8 @@ Neither idea is new in itself. QEMU can finish a move this way, where it is call
 ```bash
 python3 moves/evidence.py check          # the verdict on every run of 30 and 31 December
 shasum -c EVIDENCE.sha256                # no file changed since it was packed
+python3 moves/pgbench_log.py check       # Figure 7 and its numbers, from pgbench's own log
+python3 bench/rehearse.py                # the plan, the ledger and the runs of Table 5 fit together
 python3 -m unittest discover moves       # runs with one thing changed must not pass
 ```
 

@@ -3,28 +3,46 @@ title: The announced benchmark
 description: A workload that is not ours, in an order nobody could choose
 ---
 
-We made the runs in [Results](/docs/results) with our own programs, in an order we chose. This benchmark takes both away. Its rules were public before it ran:
+We made the runs in [Results](/docs/results) with our own programs, in an order we chose. This benchmark takes the order and the main workload out of our hands. Its rules were public before it ran:
 
 - The main workload is `pgbench`, as it comes with PostgreSQL 17.
 - The order of the runs comes from a public random number that we named before it existed.
-- Each run has a line in a public [ledger](https://github.com/rmonsur/straddle/tree/ledger) before it begins, and another when it ends. A run that went badly cannot disappear.
+- Each run has a line in a public [ledger](https://github.com/rmonsur/straddle/tree/ledger) before it begins, and another when it ends. The plan and GitHub's history let you check that none was left out.
 
-It is still our run, on our two servers.
+We announced it in public and ran it ourselves, on our two servers.
+
+<Callout type="warn" title="The moves began later than the draw said">
+
+The draw fixed the order, the seeds and the second of each move. Setting up took longer than that second in every run that moves. We kept every result. For the four programs over 1 Gbit/s the load had already run for at least 89 seconds when we asked, and not for 63. We did not write down the exact moment. The results show which moves ended under a steady load. They cannot show what a move that begins at 63 seconds does to speed.
+
+</Callout>
 
 ## What came out
 
-- **pgbench gains nothing from late pages.** virtax moves it by itself, in 50 s, and so does our build. Late pages were never used. All 2,243,174 transactions were in the database after.
-- **The four programs over 1 Gbit/s move only with late pages.** Everything else calls that move off.
-- **Over 2.5 Gbit/s** all three move the ordinary way.
+One run of each kind.
+
+- **The four programs over 1 Gbit/s moved with late pages**, and `vx` answered after 83 s. The same build with them off called the move off after 221 s. The planned run with virtax 0.1.23 is incomplete; an extra one, outside the draw, was called off after 221 s.
+- **Over 2.5 Gbit/s** all three moved the ordinary way.
+- **pgbench moved the ordinary way in all three**, and late pages were never used. In the four runs pgbench saw 2,243,174 transactions finish, and the databases held as many. Every one of another client's 19,810 confirmed orders was there by its number.
 
 <BenchTable />
 
+The columns measure different things and do not add up: `vx` counts from when it was asked, and the last page from when the machine ran on the new server. The longest wait is that of one program, or for pgbench of one transaction that ended after the scheduled second.
+
+**Try to prove it wrong.** Each row links to its line in the ledger and to its files. [The offline replay](https://rmonsur.github.io/straddle/replay.html) has the same runs, [`EVIDENCE.sha256`](https://github.com/rmonsur/straddle/blob/entry/EVIDENCE.sha256) names every file, and these need no server:
+
+```bash
+python3 moves/evidence.py check          # the verdict on every run
+python3 moves/pgbench_log.py check       # pgbench's numbers, from its own log
+python3 bench/rehearse.py                # plan, ledger and files fit together
+```
+
 <PgbenchChart />
 
-pgbench is faster after the move in all three. That is no merit of the move: its client stays on the first server, and probably took from the same processors before.
+These are four single runs. They do not show that a move makes pgbench faster, nor that our build costs nothing. After a move the database is on another server than its client, which alone may change how fast both are. The longest wait of all, 2.2 s with late pages off, ended 4.9 s into the load, long before any move.
 
 ## What went wrong
 
-The laptop that runs the checks lost its network while one run was being read. That run is in the table without a result, and was not begun again. We made one more like it at the end, outside the plan. The draw also gave the same order in all three blocks, by chance, so a server that drifted could look like a difference between the builds.
+The laptop that runs the checks lost its network while one run was being read. That run is in the table as `INCOMPLETE`, and was not begun again. We made one more like it at the end, outside the plan. The draw also gave the same order in all three blocks, by chance, so a server that drifted could look like a difference between the builds.
 
 [The rules in full](/docs/reference/benchmark-rules), and how to run it yourself.
