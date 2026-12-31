@@ -1,0 +1,12 @@
+slot	workload	rate	arm	seed	after_s
+cff3ec2ec80d	pgbench	1gbit	none	189505298	63
+a141e5dd6003	pgbench	1gbit	stock	189505298	63
+913d06be58ae	pgbench	1gbit	off	189505298	63
+bb030bfd07b4	pgbench	1gbit	on	189505298	63
+140da222d426	writers	1gbit	none	260001934	63
+edfd904544e2	writers	1gbit	stock	260001934	63
+807107c755e0	writers	1gbit	off	260001934	63
+aa01241e9eed	writers	1gbit	on	260001934	63
+3dcfcfc27863	writers	2500mbit	stock	212663413	87
+9f6082a64749	writers	2500mbit	off	212663413	87
+d11d0f3119ac	writers	2500mbit	on	212663413	87
