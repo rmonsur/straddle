@@ -16,6 +16,10 @@
 </tr>
 </table>
 
+![A terminal: virtax calls server two drained while pages still come from it. The server is told to start again, waits for the last page, goes down and comes back. The machine kept running on server one, and no page is wrong.](docs/excerpt.gif)
+
+*15 seconds of the [film](docs/straddle.mp4), from trial `133646` of 30 December, shown up to 12 times faster and with 98 s left out before the last screen. Server two is drained, still serves pages, and starts again only after the last one. Both servers were up until then: losing either before that page would have lost the machine. [As a video](docs/excerpt.mp4).*
+
 ## Abstract
 
 virtax moves a running machine by copying its memory while it runs, and calls the move off when the machine writes faster than the network carries. The server under such a machine cannot be emptied: with one on it, `vx node drain` had not ended after 2 h 18 min and 37 moves. We change virtax 0.1.23 so that the machine runs on the new server before all of its memory is there. The pages it touches come first and the rest right after. The same machine then moves in 84 s, stands still for 0.15 s, and its server is drained in 93 to 96 s, four of four times. No page was wrong and no confirmed order was lost, also when the network was cut and either worker was started again on the way. The price is that until the last page has come, 28 to 49 s in our runs, losing either server loses the machine; a normal shutdown waits for that page, a cut in the power does not. A second part, an experiment, runs one Linux guest on two servers at once, with a processor and half of the memory on each. All runs are our own, on two rented servers, and what they logged can be judged again without a server.
