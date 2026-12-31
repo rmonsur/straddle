@@ -68,6 +68,8 @@ def not_comparable(record):
     why = [f"which other machines ran {'after' if name == 'beside_after' else 'beside it'} is not known" for name in asked if not isinstance(record.get(name), list)]
     others = sorted({other for name in asked for other in record.get(name) or []})
     timing = record.get("timing")
-    if timing and abs(timing["load_s"] - timing["target_s"]) > MOMENT_WITHIN:
+    if timing and "load_s" not in timing:
+        why.append("it is not known when it was asked for")
+    elif timing and abs(timing["load_s"] - timing["target_s"]) > MOMENT_WITHIN:
         why.append(f"it was asked for {timing['load_s']:.1f} s after the load began, and not {timing['target_s']:.0f} s")
     return [*why, *([f"these machines ran as well: {', '.join(others)}"] if others else [])]
