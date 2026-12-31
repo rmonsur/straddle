@@ -9,7 +9,9 @@ from record import FORMAT, SERVERS, is_full, lacks, wrong_builds  # noqa: F401 (
 PASS, EXPECTED_ABORT, INCOMPLETE, FAIL = "PASS", "EXPECTED_ABORT", "INCOMPLETE", "FAIL"
 EXITS = {PASS: 0, EXPECTED_ABORT: 0, FAIL: 1, INCOMPLETE: 3}
 LATE, ORDINARY, ABORT, HELD_UP = "late", "ordinary", "abort", "held-up"
-STAYS = (ABORT, HELD_UP)
+# No move was asked for; and one whose end nobody said beforehand.
+STILL, OPEN = "still", "open"
+STAYS = (ABORT, HELD_UP, STILL)
 NEVER_CLOSES = "its rounds cannot close"
 # What vx ends with when virtax called the move off.
 VX_CALLED_OFF = 4
@@ -54,7 +56,7 @@ def carried(record, source, target):
     forgot = {record["from"]} if record.get("reboot") else set()
     unshown = [f"that the network of {server} stayed as it was asked" for server in SERVERS
                if server not in forgot and (link.get(server) or {}).get("stayed") is not True]
-    if forgot or record.get("rate") == "off":
+    if forgot or record.get("rate") == "off" or record.get("expected") == STILL:
         return unshown
     before, after = ((link.get(record["from"]) or {}).get(when) for when in ("before", "after"))
     # What was missing at the switch. A worker that starts again asks for all of
@@ -208,9 +210,23 @@ def judge_held_up(record, source, target):
     return wrong, unshown
 
 
+def judge_still(record, source, target):
+    """The run beside the moves, in which nothing is asked of the machine."""
+    return (["the machine was moved, or was to be"] if source or target else []), []
+
+
+def ended_as(record, source, target):
+    """How a move ended of which nobody had said how it was to end."""
+    if named("abort", source):
+        return ABORT
+    return LATE if named("pull", target) or named("complete", target) else ORDINARY
+
+
 def ending(record):
     """What vx said of the move. One that was only cut short says nothing."""
     expected, status = record["expected"], record.get("vx_exit")
+    if expected == STILL:
+        return [], []
     if status is None:
         return [], ["how vx ended: it did not in time"]
     if expected == ABORT:
@@ -220,7 +236,7 @@ def ending(record):
     return (["vx did not do what it was asked"], []) if status != 0 else ([], [])
 
 
-JUDGES = {LATE: judge_late, ORDINARY: judge_ordinary, ABORT: judge_abort, HELD_UP: judge_held_up}
+JUDGES = {LATE: judge_late, ORDINARY: judge_ordinary, ABORT: judge_abort, HELD_UP: judge_held_up, STILL: judge_still}
 
 
 def judge(record, source, target, workload, hook=""):
@@ -236,6 +252,6 @@ def judge(record, source, target, workload, hook=""):
     wrong, unshown = ([reason for part in parts for reason in part[side]] for side in (0, 1))
     if record.get("expired") is not False:
         unshown.append("how the move ended: the wait for it was over")
-    if not source:
+    if not source and expected != STILL:
         unshown.append("anything of the move in the old server's journal")
-    return verdict(wrong, unshown, EXPECTED_ABORT if expected in STAYS else PASS)
+    return verdict(wrong, unshown, EXPECTED_ABORT if expected in (ABORT, HELD_UP) else PASS)

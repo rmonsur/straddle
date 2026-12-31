@@ -1,0 +1,78 @@
+#!/bin/bash
+# From your own computer: runs every slot of bench/plan.tsv in its order, and
+# writes into the ledger that it began before anything is set up, and how it
+# ended whatever happened. A slot that has begun is never begun again.
+#
+#   bench/run LEDGER [UNTIL]
+#
+# LEDGER is a file in a worktree of its own, on a branch that is pushed. After
+# UNTIL (HH:MM, UTC) no slot is begun, and the rest is written down as not run.
+# It ends the machines of its own names, and does not begin beside any other.
+set -u
+cd "$(dirname "$0")/.." || exit 1
+. scripts/servers
+. moves/steps.sh
+ledger=${1:?the ledger} until=${2:-}
+export SCALE CLIENTS=16 THREADS=4 SECONDS_LONG=480
+# A move that virtax has not decided by then counts as one without an end.
+export GIVE_UP=300
+note() { python3 bench/ledger.py "$ledger" "$@"; }
+clean() { for name in database client mover; do forget $name || return 1; done; nothing_runs; }
+
+put_in_place() {
+    case $1 in
+    stock | none) scripts/cluster stock ;;
+    off) STRADDLE_LATE=false scripts/cluster ours ;;
+    on) scripts/cluster ours ;;
+    esac > /dev/null && both_alive
+}
+
+# start WORKLOAD SEED: sets `machine` and `client`.
+start() {
+    client=
+    if [ "$1" = writers ]; then
+        machine=$(make_writers --on one) && [ -n "$machine" ] && sleep 20
+        return
+    fi
+    local network sh=(--env POSTGRES_HOST_AUTH_METHOD=trust --command sh --command -c)
+    network=$(vx network list --json | python3 -c "
+import json, sys
+print(next((n['id'] for n in json.load(sys.stdin)['networks'] if n.get('name') == 'bench'), ''))")
+    [ -n "$network" ] || network=$(vx network create --name bench --json | field id)
+    machine=$(make database "$POSTGRES" bench/database.sh "${sh[@]}" --cpus 4 --memory 6G --net "eth0=$network" --known-as eth0=db --on one)
+    client=$(make client "$POSTGRES" bench/client.sh "${sh[@]}" --env "SEED=$2" --env "SCALE=$SCALE" --env "CLIENTS=$CLIENTS" \
+        --env "THREADS=$THREADS" --env "SECONDS_LONG=$SECONDS_LONG" --memory 1G --net "eth0=$network" --on one)
+    [ -n "$machine" ] && [ -n "$client" ] || return 1
+    for _ in $(seq 100); do vx machine exec "$client" -- test -e /tmp/began > /dev/null 2>&1 && return; sleep 3; done
+    return 1
+}
+
+one() {
+    local slot=$1 workload=$2 rate=$3 arm=$4 seed=$5 after=$6 expect=open log result
+    SCALE=; [ "$workload" = pgbench ] && SCALE=100
+    [ "$arm" = none ] && expect=still
+    log="logs/bench-$slot-$workload-$rate-$arm"
+    note START slot="$slot" workload="$workload" rate="$rate" arm="$arm" seed="$seed" after_s="$after" || exit 1
+    if clean && put_in_place "$arm" && nothing_runs && limit off && start "$workload" "$seed" && limit "$rate"; then
+        AFTER=$after BUILD=${arm/none/stock} SET=$slot python3 moves/attempt.py "$machine" "$log" "$rate" "$expect" none "${client:-none}"
+        result=$(python3 bench/outcome.py "$log" "$arm")
+    else
+        result="outcome=INVALID_SETUP why=the_machines_or_the_build_were_not_there"
+    fi
+    # shellcheck disable=SC2086 # Words of the form NAME=VALUE.
+    note END slot="$slot" $result || exit 1
+    python3 moves/report.py "$log"
+}
+
+mkdir -p logs
+while IFS=$'\t' read -r -u 3 slot workload rate arm seed after; do
+    [ "$slot" != slot ] || continue
+    ! grep -q "\"slot\": \"$slot\"" "$ledger" || continue
+    if [ -n "$until" ] && [[ $(date -u +%H:%M) > $until ]]; then
+        note START slot="$slot" && note END slot="$slot" outcome=NOT_RUN why=the_time_was_over
+        continue
+    fi
+    echo "== $slot: $workload, $rate, $arm"
+    one "$slot" "$workload" "$rate" "$arm" "$seed" "$after"
+done 3< bench/plan.tsv
+clean

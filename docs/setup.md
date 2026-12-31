@@ -118,7 +118,7 @@ scripts/check-move 1gbit                             # programs that rewrite 4 G
 scripts/check-move 1gbit cut                         # and with the network cut on the way
 scripts/check-postgres 1gbit                         # a busy Postgres, with a client connected
 scripts/check-drain 1gbit                            # the server of the first machine, taken out of service
-scripts/check-drain 1gbit reboot                     # and started again at once
+scripts/check-drain 1gbit reboot                     # and started again while it still has pages
 ```
 
 Each works by itself, in any order, with one condition: `check-drain` drains the server that `mover` is on, and moves whatever else is there. With `reboot` that must be server two, because server one also runs virtax's control node and the shared disk, and `mover` must be the only machine on it. `scripts/cluster vx machine list` says where each is; `scripts/check-move 1gbit` moves `mover` to the other.

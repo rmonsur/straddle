@@ -33,6 +33,7 @@ OWN_CHECK = "checksums.json"
 # What a machine on two servers must have printed: its program's exact totals.
 SPLIT_DID, LIFE_CHECKS = "664579 primes, 40000 adds, 4000 locked adds", 20
 JOURNALS, SAMPLES = ("source", "target"), ("before", "settled", "after")
+ONLY_SOME = ("hook", "out", "sums", "spans")
 
 
 def kept_of(log, kind, record):
@@ -43,7 +44,7 @@ def kept_of(log, kind, record):
     if kind == "hook":
         # The second word is the server's own name in its cloud.
         return "".join(f"{when} {record['from']} {said}\n" for when, _, said in (line.split(" ", 2) for line in text.splitlines() if line.strip()))
-    if kind in SAMPLES and record.get("program") != "orders":
+    if kind in SAMPLES and record.get("program") not in ("orders", "pgbench"):
         return "".join(line.strip() + "\n" for line in text.splitlines() if workload.SAID.match(line.strip()) or "BAD" in line)
     return text
 
@@ -69,8 +70,8 @@ def pack(directory, logs):
         if record is None:
             sys.exit(f"{log} has no record")
         run = into / log.name
-        for kind in ("json", "vx", *JOURNALS, *SAMPLES, "kept", "hook"):
-            if kind == "hook" and not report.text(log, kind):
+        for kind in ("json", "vx", *JOURNALS, *SAMPLES, "kept", *ONLY_SOME):
+            if kind in ONLY_SOME and not report.text(log, kind):
                 continue
             Path(f"{run}.{kind}.gz").write_bytes(zipped(kept_of(log, kind, record)))
         if report.report(run)[1] != was:

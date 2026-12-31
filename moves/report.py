@@ -11,6 +11,7 @@ from pathlib import Path
 
 import rates
 import verdict
+import transactions
 import workload
 from record import SERVERS, is_full, lacks, not_comparable, older
 from journal import events, moment, named, seconds_between
@@ -95,8 +96,12 @@ def tell_drain(record, source):
 
 def check(record, log):
     reads = [text(log, kind) for kind in ("before", "settled", "after")]
-    if record.get("program") == "orders":
-        return workload.check_orders(*reads, text(log, "kept"))
+    if record.get("program") in ("orders", "pgbench"):
+        orders = workload.check_orders(*reads, text(log, "kept"))
+        if record["program"] == "orders":
+            return orders
+        bench = transactions.check(*(text(log, kind) for kind in ("out", "sums", "spans")))
+        return workload.Found([*bench.wrong, *orders.wrong], [*bench.unshown, *orders.unshown], [*bench.lines, *orders.lines])
     writers = record.get("writers", WRITERS)
     found = workload.check_writers(*reads, writers)
     before, _, after = map(workload.said, reads)
@@ -117,7 +122,11 @@ def report(log):
         return [], verdict.Verdict(verdict.INCOMPLETE, ("the record of the attempt",))
     source, target = (events(text(log, side), record["machine"]) for side in ("source", "target"))
     found = check(record, log)
-    lines = [*tell_rounds(source), *tell_pages(target), *tell_fault(record), *tell_drain(record, source), *found.lines,
+    is_open = record.get("expected") == verdict.OPEN
+    if is_open:
+        record = {**record, "expected": verdict.ended_as(record, source, target)}
+    lines = [*([f"how it was to end was left open: it ended as {record['expected']}"] if is_open else []),
+             *tell_rounds(source), *tell_pages(target), *tell_fault(record), *tell_drain(record, source), *found.lines,
              *tell_clocks(record, source, target),
              *(f"NOT COMPARABLE in time: {why}" for why in not_comparable(record)),
              *(f"an older record, which does not hold {what}" for what in older(record))]

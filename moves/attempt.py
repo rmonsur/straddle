@@ -2,7 +2,8 @@
 
     attempt.py MACHINE LOG RATE EXPECTED [FAULT] [CLIENT]
 
-EXPECTED is `late`, `ordinary` or `abort`: how the move is to end. FAULT is one
+EXPECTED is `late`, `ordinary` or `abort`: how the move is to end. `open` says
+nothing beforehand, and with `still` the machine is not moved at all. FAULT is one
 of moves/faults.py, or `none`. With CLIENT the machine is a database, else one
 of moves/writer.py. What it reads is LOG.*, all of it of this one move.
 """
@@ -24,6 +25,8 @@ from record import LOOKS_TWICE
 MOVE_SECONDS = int(os.environ.get("GIVE_UP", "420"))
 SETTLE_SECONDS = 300
 LOOKS_EVERY = 3
+# As long as a move that is called off, and then some.
+STILL_SECONDS = 240
 
 
 class Kept:
@@ -67,7 +70,7 @@ def is_over(expected, seen):
     source, target = seen["source"], seen["target"]
     if named("lost", target) or named("lost", source) or named("abort", source):
         return True
-    if expected == verdict.LATE and (named("pull", target) or not named("run", target)):
+    if expected in (verdict.LATE, verdict.OPEN) and (named("pull", target) or not named("run", target)):
         return bool(named("complete", target) and named("release", source))
     return bool(named("run", target) and named("switch", source))
 
@@ -124,17 +127,22 @@ def finish(record, program, cursors, kept):
 def main():
     machine, log, rate, expected = sys.argv[1:5]
     fault, client = ([word if word != "none" else None for word in sys.argv[5:]] + [None, None])[:2]
-    if expected not in (verdict.LATE, verdict.ORDINARY, verdict.ABORT) or fault not in (None, *faults.KINDS):
+    if expected not in (verdict.LATE, verdict.ORDINARY, verdict.ABORT, verdict.OPEN, verdict.STILL) or fault not in (None, *faults.KINDS):
         sys.exit(__doc__)
     kept = Kept(log)
     record = begin(machine, rate, expected)
-    program = programs.Orders(machine, client) if client else programs.Writers(machine)
+    program = programs.of(machine, client)
     record.update(program=program.kind, fault_asked=fault, beside=servers.beside(machine, client))
     cursors = record["cursors"]
     kept.keep("before", program.read())
     print(f"{machine} moves from {record['from']} to {record['to']}{f', with {fault}' if fault else ''}", flush=True)
-    record.update(move(record, fault, cursors, kept))
-    record["expired"] = not settle(record, cursors, kept)
+    program.wait_for_the_moment()
+    if expected == verdict.STILL:
+        time.sleep(STILL_SECONDS)
+        record["expired"] = False
+    else:
+        record.update(move(record, fault, cursors, kept))
+        record["expired"] = not settle(record, cursors, kept)
     finish(record, program, cursors, kept)
 
 
