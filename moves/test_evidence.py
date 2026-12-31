@@ -5,6 +5,7 @@ import shutil
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import evidence
 
@@ -41,6 +42,28 @@ class Check(unittest.TestCase):
         self.assertEqual(self.status(), 1)
         evidence.texts(self.at / "texts", [file.name for file in (self.at / "texts").iterdir() if file.name != evidence.TEXTS])
         self.assertEqual(self.status(), 1)
+
+    def test_a_file_in_a_folder_without_an_index_shows(self):
+        (self.at / "new").mkdir()
+        (self.at / "new" / "extra.txt").write_text("not told of")
+        self.assertEqual(self.status(), 1)
+
+    def test_an_index_that_names_nothing_shows(self):
+        (self.at / "new").mkdir()
+        (self.at / "new" / evidence.TEXTS).write_text("")
+        self.assertEqual(self.status(), 1)
+
+    def test_a_run_taken_out_with_its_line_breaks_the_seal(self):
+        whole = evidence.sealed()
+        with mock.patch.object(evidence, "SEAL", self.at / "seal"):
+            evidence.SEAL.write_text(whole.split("\n", 1)[1])
+            with mock.patch.object(evidence, "sealed", return_value=whole):
+                self.assertEqual(len(evidence.broken_seal()), 1)
+
+    def test_the_servers_name_in_its_cloud_is_not_published(self):
+        said = "2026-12-30T07:39:40.875925+00:00 dev2.zone.project.internal sh[4132]: it still needs pages\n"
+        with mock.patch.object(evidence.report, "text", return_value=said):
+            self.assertEqual(evidence.kept_of("a", "hook", {"from": "two"}), said.replace("dev2.zone.project.internal", "two"))
 
     def test_a_failed_test_shows(self):
         passed = "test a ... ok\ntest result: ok. 1 passed; 0 failed; 0 ignored"

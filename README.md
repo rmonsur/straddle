@@ -52,9 +52,9 @@ The hardest case is a machine whose four programs rewrite 4 GiB as fast as they 
 | All programs together, in the slowest ten seconds | 77 to 80 MB/s | 79 to 81 MB/s | 38 to 74 MB/s |
 | Wrong pages | 0 | 0 | 0 |
 
-Three more sets with a build of the same morning ended the same way. The programs write about 580 MB/s when nothing moves. A move slows them in every case, and more so with late pages; they are back at full speed once all pages are there. virtax slows them for longer, and then has not moved them. [`moves/rates.py`](moves/rates.py) says how the slowest ten seconds are found.
+Three more sets with a build of the same morning ended the same way. These are three different times: `vx` answers when the machine runs on the new server, the machine stands still for the 0.15 s, and only the last page, some 37 s after it runs there, ends the need for the old server. The programs write about 580 MB/s when nothing moves. A move slows them in every case, and more so with late pages; they are back at full speed once all pages are there. virtax slows them for longer, and then has not moved them. [`moves/rates.py`](moves/rates.py) says how the slowest ten seconds are found.
 
-**What it is for:** taking a server out of service. `vx node drain` moves every machine away first, and tries again until all have moved. With this machine on it, virtax 0.1.23 had not drained the server after 2 h 18 min. It had called off 37 moves and sent 882 GiB for them. With late pages we drained a server four times: it was drained after 93 to 96 s, and its last page had left 28 to 32 s after that. Three of the four times it was also told to start again at once.
+**What it is for:** taking a server out of service. `vx node drain` moves every machine away first, and tries again until all have moved. With this machine on it, virtax 0.1.23 had not drained the server after 2 h 18 min. It had called off 37 moves and sent 882 GiB for them. With late pages we drained a server four times: it was drained after 93 to 96 s, and its last page had left 28 to 32 s after that. Three of the four times it was also told to start again 6 to 7 s after it was drained, while it still had pages the machine needed. It waited for the last one, and only then went down.
 
 We broke things while the pages were still coming. Each time every page arrived, none was wrong, and the machine did not start again:
 
@@ -63,7 +63,7 @@ We broke things while the pages were still coming. Each time every page arrived,
 | The connections between the two workers cut for 10 s | 10.3 s |
 | The new server's worker started again | 1.9 s |
 | The old server's worker started again | 11.3 s |
-| The old server drained, and told to start again at once, three times | 0.7 to 0.8 s |
+| The old server drained, and told to start again while it still had pages, three times | 0.7 to 0.8 s |
 
 **Where it gains little or nothing:** a machine that writes only a little faster than the network carries. On 28 December virtax moved a Postgres that rewrites 1.9 GB of tables with two jobs by itself, in 165 s. Ours took 58 s one way and 160 s the other. The Postgres above is near that edge too: with late pages left off by mistake, it once moved the ordinary way in 139 s, and on the way back was called off after 206 s. And over 2.5 Gbit/s even the four programs above are slow enough: all three virtaxes moved them the ordinary way in 44 to 45 s, held still for less than 0.05 s. Late pages were on in one of them, and never used.
 

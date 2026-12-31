@@ -12,7 +12,8 @@ from pathlib import Path
 import rates
 import verdict
 import workload
-from journal import events, moment, named
+from record import SERVERS, is_full, lacks, not_comparable, older
+from journal import events, moment, named, seconds_between
 
 MIB, GIB = 1 << 20, 1 << 30
 WRITERS = 4
@@ -57,6 +58,14 @@ def tell_pages(target):
                else f"the worker fetched for {event.number('took_ms') / 1000:.1f} s, at {f['mb_per_s']} MB/s")
         yield (f"waited for pages {f['waited_for']} times: median {event.number('wait_us_median') / 1000:.1f} ms, "
                f"99 % {event.number('wait_us_99') / 1000:.1f} ms; {f['asked_again']} calls made again")
+
+
+def tell_clocks(record, source, target):
+    """Where the two clocks cannot tell the last page from the release of the memory."""
+    came, released = named("complete", target), named("release", source)
+    if came and released and is_full(record) and not lacks(record) and abs(seconds_between(came[-1].utc, released[-1].utc)) <= verdict.clocks_error(record):
+        yield (f"the last page and the release are closer than the clocks can tell ({verdict.clocks_error(record) * 1000:.1f} ms): "
+               "the release is the old server's answer to the new one's word that all had come")
 
 
 def tell_fault(record):
@@ -109,9 +118,10 @@ def report(log):
     source, target = (events(text(log, side), record["machine"]) for side in ("source", "target"))
     found = check(record, log)
     lines = [*tell_rounds(source), *tell_pages(target), *tell_fault(record), *tell_drain(record, source), *found.lines,
-             *([f"NOT COMPARABLE: these machines ran as well: {', '.join(record['beside'])}"] if record.get("beside") else []),
-             *(f"an older record, which does not hold {what}" for what in verdict.older(record))]
-    return lines, verdict.judge(record, source, target, found)
+             *tell_clocks(record, source, target),
+             *(f"NOT COMPARABLE in time: {why}" for why in not_comparable(record)),
+             *(f"an older record, which does not hold {what}" for what in older(record))]
+    return lines, verdict.judge(record, source, target, found, text(log, "hook"))
 
 
 def show(lines, result):

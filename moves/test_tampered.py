@@ -12,7 +12,7 @@ import verdict
 from journal import NAMES, events
 
 # These are for whoever reads the record. No verdict follows from them.
-TOLD_ONLY = {"beside", "set", "build", "vx_seconds", "seconds", "came_up_by", "why", "process", "dropped", "fault_asked", "reboot_asked", "program", "writers"}
+TOLD_ONLY = {"beside", "set", "build", "vx_seconds", "seconds", "came_up_by", "why", "fault_asked", "reboot_asked", "program", "writers"}
 # What a verdict wants of a record, but only from some format on.
 ONLY_NEW = {"format", "cursors", "builds", "revisions", "machine_is", "clocks", "link", "ended"}
 LONG_AGO, FAR_OFF = "2001-01-01T00:00:00.000000Z", "2099-01-01T00:00:00.000000Z"
@@ -58,12 +58,12 @@ class Tampered(unittest.TestCase):
         cls.runs = []
         for log in one_of_each():
             record = report.record_of(log)
-            texts = {side: report.text(log, side) for side in evidence.JOURNALS}
+            texts = {side: report.text(log, side) for side in (*evidence.JOURNALS, "hook")}
             cls.runs.append((log, record, texts, report.check(record, log)))
 
     def judged(self, record, texts, found):
         source, target = (parsed(texts[side], record.get("machine") or "none") for side in evidence.JOURNALS)
-        return verdict.judge(record, source, target, found)
+        return verdict.judge(record, source, target, found, texts.get("hook", ""))
 
     def spoilt(self, what, log, record, texts, found):
         with self.subTest(run=log.name, changed=what):
@@ -86,9 +86,9 @@ class Tampered(unittest.TestCase):
     def says_nothing(record, path):
         """Without these words the record is a true one of a simpler run, or
         they are for the other server's part in it, or name what is built."""
-        return (path in (("fault",), ("drain",), ("reboot",), ("format",)) or path[0] in ("builds", "revisions", "machine_is", "clocks", "cursors") and len(path) > 1
+        return (path in (("fault",), ("drain",), ("reboot",), ("format",)) 
                 or path[0] == "link" and (path[1:2] == (record["to"],) and path[2:] != ("stayed",) or bool(record.get("reboot")))
-                or path[0] == "fault" and path[-1] == "status" or path[:1] == ("rate",) or path[0] == "drain" and path[-1] == "seconds")
+                or path[0] == "fault" and path[-1] in ("status", "process", "dropped") and record.get("format", 1) < verdict.FORMAT or path[:1] == ("rate",) or path[0] == "drain" and path[-1] == "seconds")
 
     def test_no_step_of_a_move_can_be_missing_or_of_another_time(self):
         for log, record, texts, found in self.runs:
@@ -112,6 +112,11 @@ class Tampered(unittest.TestCase):
             if record["expected"] == verdict.LATE:
                 for side in evidence.JOURNALS:
                     self.spoilt(f"the attempt in {side}", log, record, {**texts, side: texts[side].replace("attempt=", "attempt=other")}, found)
+
+    def test_a_restart_shows_only_with_the_servers_own_lines(self):
+        for log, record, texts, found in self.runs:
+            if record.get("reboot") and record.get("format", 1) >= verdict.FORMAT:
+                self.spoilt("no hook", log, record, {**texts, "hook": ""}, found)
 
     def test_lost_pages_and_a_vx_that_never_ended_spoil_every_run(self):
         for log, record, texts, found in self.runs:

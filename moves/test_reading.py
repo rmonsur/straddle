@@ -59,9 +59,12 @@ class Faults(unittest.TestCase):
 
     def test_nothing_is_broken_once_the_last_page_has_come(self):
         """Runs the command itself, with programs in place of the server's."""
-        for journal, wanted in (("the rest is asked for id=mch_1", True), (f"{faults.OVER['target']} id=mch_1", False),
-                                (f"{faults.OVER['target']} id=mch_2", True)):
-            with tempfile.TemporaryDirectory() as at:
+        comes, came = {"mch_1": {"unfinished": {"comes": {}}}}, {"mch_1": {}}
+        for journal, held, wanted in (("the rest is asked for id=mch_1", comes, True), (f"{faults.OVER['target']} id=mch_1", comes, False),
+                                      ("the rest is asked for id=mch_1", came, False), ("the rest is asked for id=mch_1", None, False),
+                                      (f"{faults.OVER['target']} id=mch_2", comes, True)):
+            with tempfile.TemporaryDirectory() as at, mock.patch.object(faults, "HELD", f"{at}/held.json"):
+                Path(at, "held.json").write_text(json.dumps(held) if held else "")
                 for name, body in (("sudo", 'exec "$@"'), ("journalctl", f"echo '{journal}'"), ("iptables", "echo '9 1 DROP tcp multiport'"),
                                    ("sleep", ":"), ("systemctl", '[ "$1" = show ] && cat "$0.pid" || echo 13 > "$0.pid"')):
                     Path(at, name).write_text(f"#!/bin/sh\n{body}\n")
@@ -73,6 +76,13 @@ class Faults(unittest.TestCase):
                     now = faults.told(kind, "two", done.stdout, done.returncode)
                     self.assertEqual((now["pending"], now["happened"]), (wanted, wanted), done.stdout + done.stderr)
         self.assertFalse(self.happened("cut", ""))
+
+    def test_a_journal_that_cannot_be_read_breaks_nothing(self):
+        with tempfile.TemporaryDirectory() as at:
+            Path(at, "sudo").write_text(f"#!/bin/sh\n[ $1 = journalctl ] && exit 1; touch {at}/broken\n")
+            Path(at, "sudo").chmod(0o755)
+            done = subprocess.run(["bash", "-c", faults.command("cut", "target", "c", "mch_1")], capture_output=True, text=True, env={"PATH": f"{at}:/usr/bin:/bin"})
+            self.assertEqual((done.returncode, done.stdout.strip(), Path(at, "broken").exists()), (faults.UNREAD, "unread", False))
 
 
 class Journal(unittest.TestCase):

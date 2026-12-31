@@ -15,19 +15,15 @@ import attempt
 import programs
 import servers
 import verdict
+from journal import stamp
+from lifecycle import HELD_FOR
 
 BACK_SECONDS = 420
-HELD_FOR = "still needs pages from here"
 # Not by `systemctl reboot`: there Ubuntu's own updates may hold it back for
 # half a minute, in which the last pages could arrive by luck. As there,
 # nothing that starts meanwhile, such as SSH, may call it off.
 REBOOT = "date -u +%Y-%m-%dT%H:%M:%S.%6NZ; sudo systemctl start --no-block --job-mode=replace-irreversibly reboot.target"
 STAMPS = "TZ=UTC sudo --preserve-env=TZ journalctl --no-pager -o short-iso-precise"
-
-
-def stamp(line):
-    """The time a journal line begins with, as the workers write theirs."""
-    return line.split()[0].replace("+00:00", "Z") if line.split() else ""
 
 
 def drain(server, patience):

@@ -3,20 +3,17 @@ machine's own programs show counts: what is not shown is INCOMPLETE."""
 from dataclasses import dataclass
 
 import lifecycle
-from journal import in_order, named
+from journal import in_order, named, seconds_between
+from record import FORMAT, SERVERS, is_full, lacks, wrong_builds  # noqa: F401 (FORMAT is for the tests)
 
 PASS, EXPECTED_ABORT, INCOMPLETE, FAIL = "PASS", "EXPECTED_ABORT", "INCOMPLETE", "FAIL"
 EXITS = {PASS: 0, EXPECTED_ABORT: 0, FAIL: 1, INCOMPLETE: 3}
 LATE, ORDINARY, ABORT, HELD_UP = "late", "ordinary", "abort", "held-up"
 STAYS = (ABORT, HELD_UP)
 NEVER_CLOSES = "its rounds cannot close"
-SERVERS = ("one", "two")
 # What vx ends with when virtax called the move off.
 VX_CALLED_OFF = 4
-# Records from this format on hold all that is asked of them below. The runs of
-# 30 December before it lack some of it, and `older` says what.
-FORMAT = 2
-
+MILLI, MICRO = 10**3, 10**6
 
 @dataclass(frozen=True)
 class Verdict:
@@ -34,20 +31,6 @@ def verdict(wrong, unshown, good=PASS):
     return Verdict(INCOMPLETE, tuple(unshown)) if unshown else Verdict(good)
 
 
-def is_full(record):
-    return record.get("format", 1) >= FORMAT
-
-
-def older(record):
-    """What a record of before does not hold, for whoever reads its verdict."""
-    if is_full(record):
-        return []
-    missing = ["the attempt in the line that says the machine runs", "where the journals were read from", "how much went over the slowed network"]
-    if "fault" in record:
-        missing.append("that pages were still to come just before the fault")
-    return missing
-
-
 def setup(record):
     """What went wrong before the move, and what is not known of it."""
     wrong, unshown = [], []
@@ -58,7 +41,7 @@ def setup(record):
         elif shaped[server] is not True:
             wrong.append(f"the network of {server} was not as asked")
     if is_full(record):
-        unshown += [f"what the record should hold: {name}" for name in ("cursors", "builds", "revisions", "machine_is", "clocks") if not record.get(name)]
+        unshown += [f"what the record should hold: {what}" for what in lacks(record)] or wrong_builds(record, record.get("expected") == LATE)
     return wrong, unshown
 
 
@@ -101,25 +84,6 @@ def contradictions(source, target):
     if named("cancel", target) or named("unwanted", source):
         wrong.append("the machine left before all of its pages came")
     return wrong
-
-
-def fault(record, source, target):
-    """A fault that was asked for must have happened while pages still came. Its
-    times and the journal it is held against are of one server's clock."""
-    asked, wanted = record.get("fault"), record.get("fault_asked")
-    if asked is None and not wanted:
-        return []
-    asked = asked or {}
-    kind = asked.get("kind") or wanted or "of a kind that is not known"
-    if asked.get("happened") is not True or not asked.get("on") or not asked.get("kind") or (wanted and asked["kind"] != wanted):
-        return [f"that the fault happened: {kind}{': ' + asked['why'] if asked.get('why') else ''}"]
-    is_source = asked["on"] == record["from"]
-    first, last = (named("switch", source), named("release", source)) if is_source else (named("run", target), named("complete", target))
-    if not first or not last or not in_order(first[0].utc, asked.get("began"), last[-1].utc):
-        return [f"that pages still came when the fault happened: {kind}"]
-    if is_full(record) and (asked.get("pending") is not True or not in_order(asked["began"], asked.get("ended"))):
-        return [f"that pages were still to come just before the fault, and when it ended: {kind}"]
-    return []
 
 
 def times(record, source, target):
@@ -171,7 +135,30 @@ def judge_late(record, source, target):
         unshown.append("that the machine ran before its last page came, and after the first was asked for")
     if switch and released and not in_order(switch.utc, released[-1].utc):
         unshown.append("that the old server gave the memory back after the switch")
-    return wrong, [*unshown, *fault(record, source, target)]
+    return wrong, [*unshown, *lifecycle.fault(record, source, target)]
+
+
+def between(record, source, target):
+    """The order of steps on two servers, as far as their clocks can tell. The
+    old server says what the switch did once it has heard that the machine
+    runs; so the machine ran since it was held still, and before that line."""
+    if not is_full(record) or lacks(record):
+        return []
+    error, unshown = clocks_error(record), []
+    switched, released, came = (named(name, side) for name, side in (("switch", source), ("release", source), ("complete", target)))
+    ran = [event for event in named("run", target) if event.fields.get("restored") == "true"]
+    if switched and ran:
+        held = switched[0].number("held_us") / MICRO
+        if not -held - error <= seconds_between(switched[0].utc, ran[0].utc) <= error:
+            unshown.append("that the machine ran on the new server at the time of the switch")
+    if released and came and seconds_between(came[-1].utc, released[-1].utc) < -error:
+        unshown.append("that the old server gave the memory back only once the last page had come")
+    return unshown
+
+
+def clocks_error(record):
+    """How far the clocks of both servers may be apart, in seconds."""
+    return sum(record["clocks"][server] for server in SERVERS) / MILLI
 
 
 def runs_of(record, target, attempt):
@@ -189,8 +176,10 @@ def judge_ordinary(record, source, target):
         wrong.append("the move was called off")
     if named("pull", target) or named("complete", target) or named("release", source):
         wrong.append("the move left pages to follow")
-    if not [event for event in named("run", target) if event.fields.get("restored") == "true"]:
-        unshown.append("that the machine ran on the new server")
+    ran = [event for event in named("run", target) if event.fields.get("restored") == "true"]
+    # virtax as released names no attempt there, so there may be only one.
+    if len(ran) != 1 or ran[0].attempt not in (None, switch.attempt if switch else None):
+        unshown.append("that the machine ran on the new server, once and by this move")
     return wrong, unshown
 
 
@@ -234,14 +223,16 @@ def ending(record):
 JUDGES = {LATE: judge_late, ORDINARY: judge_ordinary, ABORT: judge_abort, HELD_UP: judge_held_up}
 
 
-def judge(record, source, target, workload):
+def judge(record, source, target, workload, hook=""):
     """The verdict on one move, whose expected end is in the record."""
     expected = record.get("expected")
     if expected not in JUDGES or not record.get("machine") or {record.get("from"), record.get("to")} != set(SERVERS):
         return Verdict(INCOMPLETE, ("which machine was to move from where to where, and how that was to end",))
-    parts = [setup(record), (contradictions(source, target), [*carried(record, source, target), *times(record, source, target)]), JUDGES[expected](record, source, target),
+    timing = times(record, source, target)
+    parts = [setup(record), (contradictions(source, target), [*carried(record, source, target), *timing, *([] if timing else between(record, source, target))]),
+             JUDGES[expected](record, source, target),
              placement(record, record.get("from") if expected in STAYS else record.get("to")), ending(record),
-             ([], []) if expected in STAYS else lifecycle.judge_drain(record, source), (workload.wrong, workload.unshown)]
+             ([], []) if expected in STAYS else lifecycle.judge_drain(record, source, hook), (workload.wrong, workload.unshown)]
     wrong, unshown = ([reason for part in parts for reason in part[side]] for side in (0, 1))
     if record.get("expired") is not False:
         unshown.append("how the move ended: the wait for it was over")

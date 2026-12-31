@@ -2,6 +2,7 @@
 
     evidence.py pack DIRECTORY LOG...    keeps of each run what its verdict reads
     evidence.py texts DIRECTORY NAME...  indexes texts that are there already
+    evidence.py seal                     writes EVIDENCE.sha256, which names every file
     evidence.py check [DIRECTORY]        reads all runs again: python3 moves/evidence.py check
 
 A run is packed whatever its verdict. Only lines the verdict reads are kept, so
@@ -9,6 +10,9 @@ nothing else that a server logged gets out. `check` fails when a verdict is
 another one than INDEX.tsv says, or a file is not as it was packed, or is in no
 index. What is no move, such as what a machine on two servers printed, has a
 TEXTS.tsv, and `check` looks in it for what it is there to show.
+
+EVIDENCE.sha256 lies outside evidence/, so that a run and its line cannot be
+taken out together unseen. `shasum -c EVIDENCE.sha256` reads it without us.
 """
 import gzip
 import hashlib
@@ -21,6 +25,9 @@ from journal import events
 
 ROOT = Path(__file__).resolve().parent.parent / "evidence"
 INDEX, TEXTS = "INDEX.tsv", "TEXTS.tsv"
+SEAL = ROOT.parent / "EVIDENCE.sha256"
+# For readers, and in no index. Python leaves the other when it runs what is there.
+NOT_INDEXED, LEFT_BY_PYTHON = "README.md", "__pycache__"
 # The runs of 28 December come with a program and digests of their own.
 OWN_CHECK = "checksums.json"
 # What a machine on two servers must have printed: its program's exact totals.
@@ -33,6 +40,9 @@ def kept_of(log, kind, record):
     text = report.text(log, kind)
     if kind in JOURNALS:
         return "".join(event.text + "\n" for event in events(text, record["machine"]))
+    if kind == "hook":
+        # The second word is the server's own name in its cloud.
+        return "".join(f"{when} {record['from']} {said}\n" for when, _, said in (line.split(" ", 2) for line in text.splitlines() if line.strip()))
     if kind in SAMPLES and record.get("program") != "orders":
         return "".join(line.strip() + "\n" for line in text.splitlines() if workload.SAID.match(line.strip()) or "BAD" in line)
     return text
@@ -94,6 +104,8 @@ def check_texts(directory):
     """What is wrong with the texts beside the runs, and how many there are."""
     wrong, count = [], 0
     for index in sorted(Path(directory).rglob(TEXTS)):
+        if not index.read_text().strip():
+            wrong.append(f"{index.parent.name}/{TEXTS}, which names nothing,")
         for line in index.read_text().splitlines():
             name, wanted = line.split("\t")
             file, count = index.parent / name, count + 1
@@ -103,16 +115,32 @@ def check_texts(directory):
 
 
 def in_no_index(directory):
-    """Files that no index names: a run whose line was taken out leaves them."""
+    """Files that no index names: a run whose line was taken out leaves them.
+    The runs of 28 December have a program and digests of their own."""
     left = []
-    for at in sorted({file.parent for file in Path(directory).rglob("*") if file.is_file()}):
+    own = {file.parent for file in Path(directory).rglob(OWN_CHECK)}
+    for at in sorted({file.parent for file in files_of(directory)}):
+        if own & {at, *at.parents}:
+            continue
         named = {line.split("\t")[0] for name in (INDEX, TEXTS) if (at / name).exists() for line in (at / name).read_text().splitlines()}
-        if any((at / name).exists() for name in (INDEX, TEXTS)):
-            left += [f"{at.name}/{file.name}" for file in sorted(at.iterdir()) if file.is_file() and file.name not in (INDEX, TEXTS)
-                     and file.name not in named and file.name.split(".")[0] not in named]
-        elif any(file.name.endswith(".gz") for file in at.iterdir()) and not (at.parent / OWN_CHECK).exists():
-            left.append(f"{at.name}/")
+        left += [f"{at.name}/{file.name}" for file in sorted(at.iterdir()) if file.is_file() and file.name not in (INDEX, TEXTS, NOT_INDEXED)
+                 and file.name not in named and file.name.split(".")[0] not in named]
     return left
+
+
+def files_of(directory):
+    return sorted(file for file in Path(directory).rglob("*") if file.is_file() and LEFT_BY_PYTHON not in file.parts)
+
+
+def sealed():
+    """Every file of the evidence with its digest, as `shasum -c` reads it."""
+    return "".join(f"{hashlib.sha256(file.read_bytes()).hexdigest()}  {file.relative_to(SEAL.parent)}\n" for file in files_of(ROOT))
+
+
+def broken_seal():
+    """The files that are not those the seal names, or not as they were."""
+    then, now = (set(text.splitlines()) for text in (SEAL.read_text() if SEAL.exists() else "", sealed()))
+    return sorted({line.split("  ", 1)[-1] for line in then ^ now})
 
 
 def check(directory):
@@ -129,11 +157,12 @@ def check(directory):
                 print("NOT AS IT WAS PACKED")
     bad_texts, count = check_texts(directory)
     astray = in_no_index(directory)
-    for what, names in (("NOT AS IT WAS PACKED, OR DOES NOT SHOW IT", bad_texts), ("IN NO INDEX", astray)):
+    unsealed = broken_seal() if Path(directory).resolve() == ROOT else []
+    for what, names in (("NOT AS EVIDENCE.sha256 HAS IT", unsealed), ("NOT AS IT WAS PACKED, OR DOES NOT SHOW IT", bad_texts), ("IN NO INDEX", astray)):
         for name in names:
             print(f"{name}: {what}")
-    print(f"\n{runs} runs read again, {wrong} not as they were packed; {count} other texts, {len(bad_texts)} not as they should be; {len(astray)} files in no index")
-    return 1 if wrong or bad_texts or astray or not runs else 0
+    print(f"\n{runs} runs read again, {wrong} not as they were packed; {count} other texts, {len(bad_texts)} not as they should be; {len(astray)} files in no index; {len(unsealed)} not as sealed")
+    return 1 if wrong or bad_texts or astray or unsealed or not runs else 0
 
 
 if __name__ == "__main__":
@@ -141,6 +170,8 @@ if __name__ == "__main__":
         pack(sys.argv[2], sys.argv[3:])
     elif sys.argv[1:2] == ["texts"] and len(sys.argv) > 3:
         texts(sys.argv[2], sys.argv[3:])
+    elif sys.argv[1:] == ["seal"]:
+        SEAL.write_text(sealed())
     elif sys.argv[1:2] == ["check"]:
         sys.exit(check(sys.argv[2] if len(sys.argv) > 2 else ROOT))
     else:

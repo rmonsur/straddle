@@ -16,7 +16,7 @@ python3 evidence/2026-12-28/replay.py          # the runs of 28 December; --step
 | `compared/` | The four programs that rewrite 4 GiB, moved from server one to two over 1 Gbit/s with virtax 0.1.23 (`stock`), our build with late pages off (`off`) and with them on (`on`): three sets, in changing order | `EXPECTED_ABORT` for stock and off, `PASS` for on |
 | `faster/` | The same once over 2.5 Gbit/s. All three moved the ordinary way | `PASS` |
 | `faults/` | With late pages: nothing broken, either worker started again, and the network cut, twice | `PASS` |
-| `drain/` | Its server drained once, and drained and started again at once three times. The last of these is the one in the video | `PASS` |
+| `drain/` | Its server drained once, and three times drained and told to start again 6 to 7 s later, while it still had pages. The last of these is the one in the video | `PASS` |
 | `postgres/` | A Postgres with a client: there and back with ours, and called off by virtax 0.1.23 | `PASS`, `PASS`, `EXPECTED_ABORT` |
 | `split/` | One program in a machine on two servers and in an ordinary one, three times each. What `scripts/check-vx` said. And what `scripts/watch-split` showed of two such machines that ran at once | |
 | `spoiled/` | Seven runs that we do not count, see below | |
@@ -71,7 +71,11 @@ Set 2 of `compared/` was broken off when the laptop that ran the check lost its 
 
 The verdict wants every step named by the right server, of this move, and in its order by one server's clock. `moves/test_tampered.py` takes these very runs, leaves out or changes one thing at a time, and wants none of them to be a success after that. A slowest ten seconds of the programs is found by `moves/rates.py`: it weighs the rate that each writer reported for each interval with how much of the ten seconds the interval covers, sums over the writers, and advances by a second at a time.
 
-The digests show that a file changed since it was packed. They do not prove how a run was made; for that, make it yourself: [docs/setup.md](../docs/setup.md).
+`python3 moves/report.py` also says whether a run's *times* may be compared: not if other machines ran beside it, nor if the record does not say. The nine moves in `compared/` and the five in `faults/` are from before a record said so. That no other machine ran beside them is our word, and not in the data.
+
+The lines in which a server says that it waits had its internal name in them at first. We took that out on 31 December, and changed nothing else in them.
+
+`EVIDENCE.sha256`, beside this directory, names every file here: `shasum -c EVIDENCE.sha256`. The digests show that a file changed since it was packed. They do not prove how a run was made; for that, make it yourself: [docs/setup.md](../docs/setup.md).
 
 ## 28 December
 

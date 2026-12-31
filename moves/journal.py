@@ -62,6 +62,15 @@ def moment(utc):
         return None
 
 
+def stamp(line):
+    """The time a line of journalctl begins with, as the workers write theirs."""
+    return line.split()[0].replace("+00:00", "Z") if line.split() else ""
+
+
+def seconds_between(earlier, later):
+    return (moment(later) - moment(earlier)).total_seconds()
+
+
 def named(name, among):
     return [event for event in among if event.name == name]
 

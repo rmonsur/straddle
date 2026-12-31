@@ -43,7 +43,7 @@ With the four programs that rewrite 4 GiB, over 1 Gbit/s:
 
 **virtax says "drained" too early here.** It does so as soon as no machine runs on the server, and does not know that one may still need pages from it. On 28 December we started the server again at that moment, and the machine was lost.
 
-So a server that is shut down or started again in the normal way now waits until the last page has gone, 15 minutes at most: `installer/node/systemd/virtax-worker.service.d/late.conf` in the fork. On 30 December we told a server to start again as soon as it was drained, three times. Each time it said that it waits, went down 2 s to 3 s after the last page had left, and came back. The machine ran on, and no page was wrong. Two limits remain:
+So a server that is shut down or started again in the normal way now waits until the last page has gone, 15 minutes at most: `installer/node/systemd/virtax-worker.service.d/late.conf` in the fork. On 30 December we told a server to start again 6 to 7 s after it was drained, while it still had pages the machine needed, three times. Each time it said that it waits, went down 2 s to 3 s after the last page had left, and came back. The machine ran on, and no page was wrong. Two limits remain:
 
 - It does not help when the power is cut, or the server is switched off by force. Wait for `every page of the moved machine is here` in the log of the other server's worker first.
 - `scripts/cluster ours` puts the file in place. virtax's own installer does not.

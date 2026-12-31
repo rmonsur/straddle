@@ -84,9 +84,10 @@ def asked(*words):
 
 
 def beside(*ours):
-    """The names of all other machines that run: they take from the same processors."""
-    listed = asked("machine", "list").get("machines", [])
-    return sorted(m.get("name") or m["id"] for m in listed if m.get("phase") == "running" and m["id"] not in ours)
+    """The names of all other machines that run: they take from the same
+    processors. None when virtax did not say, which is not the same as no machine."""
+    listed = asked("machine", "list").get("machines")
+    return None if listed is None else sorted(m.get("name") or m["id"] for m in listed if m.get("phase") == "running" and m["id"] not in ours)
 
 
 def shape(name):

@@ -19,6 +19,7 @@ import servers
 import shaping
 import verdict
 from journal import events, named
+from record import LOOKS_TWICE
 
 MOVE_SECONDS = int(os.environ.get("GIVE_UP", "420"))
 SETTLE_SECONDS = 300
@@ -43,7 +44,7 @@ def begin(machine, rate, expected):
         sys.exit(f"{machine} runs on no known server: {was}")
     to = next(name for name in servers.SERVERS if name != was["on"])
     slowed = {name: servers.read(name, shaping.ASK) for name in servers.SERVERS}
-    return {"format": verdict.FORMAT, "machine": machine, "from": was["on"], "to": to, "expected": expected, "rate": rate,
+    return {"format": LOOKS_TWICE, "machine": machine, "from": was["on"], "to": to, "expected": expected, "rate": rate,
             "machine_is": servers.shape(machine), "revisions": servers.revisions(),
             "shaped": {name: shaping.is_as_asked(rate, said) for name, said in slowed.items()},
             "link": {name: {"before": shaping.sent(said)} for name, said in slowed.items()},
@@ -111,6 +112,7 @@ def move(record, fault, cursors, kept):
 def finish(record, program, cursors, kept):
     program.go_on(kept)
     record["after"] = servers.machine(record["machine"])
+    record["beside_after"] = servers.beside(record["machine"], *program.others)
     for name in servers.SERVERS:
         said = servers.read(name, shaping.ASK)
         record["link"][name].update(after=shaping.sent(said), stayed=shaping.is_as_asked(record["rate"], said))

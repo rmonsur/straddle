@@ -9,7 +9,7 @@ from journal import events
 
 M, A = "mch_1", "mch_1.7"
 MOVE = f'virtax.machine{{virtax.machine.id={M} virtax.raft.position=40}}: '
-SWITCH = f"T04 INFO {MOVE}w: the move's switch, step by step id={M} to=two attempt={A} held_us=140000"
+SWITCH = f"T05 INFO {MOVE}w: the move's switch, step by step id={M} to=two attempt={A} held_us=140000"
 RELEASE = f"T40 INFO w: the worker the machine moved to needs nothing more of it id={M} attempt={A} owed_ms=9"
 PULL = f"T04 INFO w: the machine runs here before all of its memory came: the rest is asked for id={M} from=one attempt={A} bytes=4096"
 RUN = f'T05 INFO w: a moved machine runs here, as it was told id={M} attempt="{A}" ran_us=8 restored=true'
@@ -27,18 +27,19 @@ def at(text):
 
 
 def record(**changed):
-    both = {"one": "x", "two": "x"}
-    link = {name: {"before": 0, "after": 10000, "stayed": True} for name in both}
+    build = {"worker": "a" * 64, "vmm": "b" * 64, "host_module": "C1", "kernel": "7.0", "move_late": "1", "built_from": "virtax-straddle@1"}
+    link = {name: {"before": 0, "after": 10000, "stayed": True} for name in verdict.SERVERS}
     whole = {"format": verdict.FORMAT, "machine": M, "from": "one", "to": "two", "expected": "late", "rate": "1gbit", "vx_exit": 0,
              "shaped": {"one": True, "two": True}, "after": {"on": "two", "phase": "running"}, "expired": False, "link": link,
-             "cursors": both, "builds": both, "revisions": both, "machine_is": both, "clocks": both,
+             "cursors": {"source": f"s=1;b={'a' * 32};m=1", "target": "s=2"}, "builds": {"one": build, "two": build}, "revisions": {"straddle": "x"},
+             "machine_is": {"cpus": 4, "memory": 1, "image": "python@sha256:" + "d" * 64}, "clocks": {"one": 0.5, "two": 0.5},
              "began": {"one": "T01", "two": "T01"}, "ended": {"one": "T99", "two": "T99"}, **changed}
     return json.loads(at(json.dumps(whole)))
 
 
-def judged(source=SOURCE, target=TARGET, found=None, **changed):
+def judged(source=SOURCE, target=TARGET, found=None, hook="", **changed):
     said = [events(at("\n".join(lines)), M) for lines in (source, target)]
-    return verdict.judge(record(**changed), *said, found or workload.Found())
+    return verdict.judge(record(**changed), *said, found or workload.Found(), at(hook))
 
 
 class LateMove(unittest.TestCase):
@@ -112,6 +113,17 @@ class LateMove(unittest.TestCase):
         self.expect("INCOMPLETE", judged(target=(PULL, RUN.replace(A, "mch_1.6"), CAME)))
         self.expect("PASS", judged(target=(PULL, RUN, RUN.replace("T05", "T09").replace(" restored=true", ""), CAME)))
 
+    def test_two_servers_steps_must_be_in_their_order_as_far_as_the_clocks_tell(self):
+        for release, wanted in (("T39", "PASS"), ("T38", "INCOMPLETE"), ("T06", "INCOMPLETE")):
+            self.expect(wanted, judged(source=(ROUND, SWITCH, RELEASE.replace("T40", release))))
+        self.expect("INCOMPLETE", judged(target=(PULL, RUN.replace("T05", "T07"), CAME)))
+        self.expect("INCOMPLETE", judged(target=(PULL, RUN.replace("T05", "T04"), CAME)))
+
+    def test_an_ordinary_move_has_one_line_that_says_the_machine_runs(self):
+        plain = RUN.replace(f' attempt="{A}"', "")
+        for target, wanted in (((plain,), "PASS"), ((plain, plain), "INCOMPLETE"), ((RUN.replace(A, "mch_1.6"),), "INCOMPLETE"), ((), "INCOMPLETE")):
+            self.expect(wanted, judged(source=(ROUND, SWITCH), target=target, expected="ordinary"))
+
     def test_what_the_programs_found_counts(self):
         self.expect("FAIL", judged(found=workload.Found(wrong=["a page"])))
         self.expect("INCOMPLETE", judged(found=workload.Found(unshown=["a writer"])))
@@ -124,7 +136,7 @@ class LateMove(unittest.TestCase):
 
 class Fault(unittest.TestCase):
     def status(self, source=SOURCE, target=TARGET, **changed):
-        asked = {"kind": "cut", "on": "two", "began": "T10", "ended": "T20", "pending": True, "happened": True, **changed}
+        asked = {"kind": "cut", "on": "two", "began": "T10", "ended": "T20", "pending": True, "happened": True, "status": 0, "dropped": ["7"], **changed}
         return judged(source, target, fault=asked, fault_asked="cut").status
 
     def test_must_have_happened_while_pages_came(self):
@@ -141,8 +153,16 @@ class Fault(unittest.TestCase):
         self.assertEqual(judged(fault={}).status, "INCOMPLETE")
 
     def test_on_the_old_server_is_held_against_its_own_clock(self):
-        self.assertEqual(self.status(on="one"), "PASS")
-        self.assertEqual(self.status(on="one", began="T45", ended="T50"), "INCOMPLETE")
+        restart = {"kind": "restart-source", "on": "one", "process": ["12", "13"], "status": 0, "pending": True, "happened": True, "began": "T10", "ended": "T11"}
+        self.assertEqual(judged(fault=restart, fault_asked="restart-source").status, "PASS")
+        self.assertEqual(judged(fault={**restart, "began": "T45", "ended": "T50"}, fault_asked="restart-source").status, "INCOMPLETE")
+
+    def test_is_judged_by_what_was_read_and_not_by_what_the_record_makes_of_it(self):
+        for changed in ({"dropped": ["0"]}, {"dropped": []}, {"status": 1}, {"status": None}, {"on": "one"}):
+            self.assertEqual(self.status(**changed), "INCOMPLETE", changed)
+        restart = {"kind": "restart-target", "on": "two", "status": 0, "pending": True, "happened": True, "began": "T10", "ended": "T11"}
+        for process, wanted in ((["12", "13"], "PASS"), (["12", "12"], "INCOMPLETE"), (["12", "0"], "INCOMPLETE"), (["12"], "INCOMPLETE"), ([], "INCOMPLETE")):
+            self.assertEqual(judged(fault={**restart, "process": process}, fault_asked="restart-target").status, wanted, process)
 
 
 class ExpectedAbort(unittest.TestCase):
@@ -168,11 +188,17 @@ class ExpectedAbort(unittest.TestCase):
 
 class Drain(unittest.TestCase):
     drained = {"drained": "T20", "seconds": 16}
-    reboot = {"status": 0, "boot_before": "a", "boot_after": "b", "asked": "T21", "waited": ["T22", "T39"],
+    reboot = {"status": 0, "boot_before": "a" * 32, "boot_after": "b", "asked": "T21", "waited": ["T22", "T39"],
               "went_down": "T45", "came_up": "T90", "alive": True}
+    hook = "".join(f"{when} two sh[1]: a machine that moved away still needs pages from here\n" for when in ("T22", "T39"))
 
-    def status(self, drain=None, source=SOURCE, **changed):
-        return judged(source, drain=drain or self.drained, reboot={**self.reboot, **changed}, reboot_asked=True).status
+    def status(self, drain=None, source=SOURCE, hook=hook, **changed):
+        return judged(source, drain=drain or self.drained, reboot={**self.reboot, **changed}, reboot_asked=True, hook=hook).status
+
+    def test_the_servers_own_lines_must_be_those_the_record_tells_of(self):
+        for hook in ("", self.hook.splitlines()[0], self.hook.replace("T39", "T38"), self.hook + "T40 two sh[1]: stopped\n"):
+            self.assertEqual(self.status(hook=hook), "INCOMPLETE", hook)
+        self.assertEqual(self.status(boot_before="c" * 32), "INCOMPLETE")
 
     def test_a_drain_passes_once_virtax_says_so_and_the_last_page_went(self):
         self.assertEqual(judged(drain=self.drained).status, "PASS")
@@ -181,7 +207,7 @@ class Drain(unittest.TestCase):
 
     def test_a_restart_passes_only_if_the_server_waited_and_came_back(self):
         self.assertEqual(self.status(), "PASS")
-        self.assertEqual(self.status(boot_after="a"), "INCOMPLETE")
+        self.assertEqual(self.status(boot_after="a" * 32), "INCOMPLETE")
         self.assertEqual(self.status(boot_after=""), "INCOMPLETE")
         self.assertEqual(self.status(waited=[]), "INCOMPLETE")
         self.assertEqual(self.status(alive=False), "INCOMPLETE")
@@ -193,7 +219,7 @@ class Drain(unittest.TestCase):
 
     def test_a_connection_that_the_restart_ended_is_no_failure_and_no_proof(self):
         self.assertEqual(self.status(status=255), "PASS")
-        self.assertEqual(self.status(status=255, boot_after="a"), "INCOMPLETE")
+        self.assertEqual(self.status(status=255, boot_after="a" * 32), "INCOMPLETE")
 
     def test_a_server_that_went_down_before_the_last_page_had_gone_shows(self):
         self.assertEqual(self.status(went_down="T30"), "INCOMPLETE")

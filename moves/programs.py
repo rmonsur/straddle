@@ -12,6 +12,7 @@ TAIL = "4000"
 
 class Writers:
     kind = "writers"
+    others = ()
 
     def __init__(self, machine):
         self.machine = machine
@@ -34,7 +35,7 @@ class Orders:
     kind = "orders"
 
     def __init__(self, database, client):
-        self.database, self.client = database, client
+        self.database, self.client, self.others = database, client, (client,)
 
     def read(self):
         return servers.vx("machine", "exec", self.client, "--", "cat", "/tmp/orders", timeout=120)[0]

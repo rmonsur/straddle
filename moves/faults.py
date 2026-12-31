@@ -13,6 +13,9 @@ RUNS = ("for _ in $(seq 900); do sudo journalctl -u virtax-worker --after-cursor
         "grep -F 'a moved machine runs here, as it was told' | grep -qF '{machine}' && echo runs && break; sleep 0.3; done")
 # What the journal of either side says once no page is to come any more.
 OVER = {"target": "every page of the moved machine is here", "source": "the worker the machine moved to needs nothing more"}
+# The worker's own note of moves that are not over, and what it calls them on either side.
+HELD, NOTED = "/var/lib/virtax/worker/held.json", {"target": "comes", "source": "owed"}
+UNREAD = 4
 HAPPENED = {"cut": "dropped", "restart-target": "process", "restart-source": "process"}
 
 
@@ -27,9 +30,12 @@ def deed(kind):
 
 
 def command(kind, side, cursor, machine):
-    """The deed, unless the last page has come: whether one is still to come is
-    asked in the server's journal just before."""
-    return (f"if sudo journalctl -u virtax-worker --after-cursor '{cursor}' -o cat --no-pager | grep -F '{OVER[side]}' | grep -qF '{machine}'; "
+    """The deed, if pages are still to come: the server's journal must not say
+    that all came, and its worker's note must say that some have not. One that
+    cannot be read shows neither, and then nothing is broken."""
+    noted = f"import json; print(\"{NOTED[side]}\" in ((json.load(open(\"{HELD}\")).get(\"{machine}\") or {{}}).get(\"unfinished\") or {{}}))"
+    return (f"said=$(sudo journalctl -u virtax-worker --after-cursor '{cursor}' -o cat --no-pager) && noted=$(sudo python3 -c '{noted}') || {{ echo unread; exit {UNREAD}; }}; "
+            f"if printf '%s\\n' \"$said\" | grep -F '{OVER[side]}' | grep -qF '{machine}' || [ \"$noted\" != True ]; "
             f"then echo over; else echo pending; {deed(kind)}; fi")
 
 
