@@ -44,6 +44,10 @@ It is still our run, on our two servers. A result that does not rest on our word
 
 **What we knew before the announcement.** We tried the tools on pgbench once with `on` and once with `stock`, on 31 December. Both moved the ordinary way, after 50 and 51 s, lost nothing, and late pages were not used. So we expect no gain from them on pgbench. We changed neither the workload nor the rules after that. Those two runs will be in the evidence as well.
 
+## What came out of the draw
+
+Round 6776634 gave the same order in all three blocks: the run without a move first where there is one, then `stock`, `off`, `on`. That is chance. The three arms fall in one order in all blocks once in 36 draws, and over 6000 other numbers `plan.py` gives each order equally often. We did not draw again. It means that a server that grew faster or slower over the two hours could look like a difference between the arms, and the order does not rule that out.
+
 ## Run it yourself
 
 With a cluster of your own ([setup.md](setup.md)), and a branch of your own for the ledger:
