@@ -13,12 +13,13 @@ python3 evidence/2026-12-28/replay.py          # the runs of 28 December; --step
 
 | Directory | What | Verdicts |
 |---|---|---|
-| the directory itself | The runs of the plan, and one more, `again1edfd90`, for the one whose record was lost. `ledger.jsonl` and `plan.tsv` are as they were pushed | `EXPECTED_ABORT` for the four programs over 1 Gbit/s with stock and off, `PASS` for all others |
+| the directory itself | The runs of the plan, and one more, `again1edfd90`, for the one whose record was lost. `ledger.jsonl` and `plan.tsv` are as they were pushed. The last two lines of the ledger are from after the runs, and correct what we had said of when the moves began | `EXPECTED_ABORT` for the four programs over 1 Gbit/s with stock and off, `PASS` for all others |
 | `lost/` | What had been read of `edfd904544e2` when the laptop lost its network. Of the new server nothing of the machine shows, as in every move that is called off. There is no verdict on it | |
 | `trial/` | Two runs of pgbench from before the announcement, to try the tools, with the ledger of the trial | `PASS` |
+| `pgbench-log/` | pgbench's own log of its four runs, a line for each transaction: `python3 moves/pgbench_log.py check` adds it up again. `FILES.tsv` names every file that was read of the runs, also those we do not publish, by its digest | |
 | `faults/` | Late pages with the network cut, and either worker started again, once more | `PASS` |
 
-`NAME.seconds` is how many transactions of pgbench ended in each second, `.spans` what that comes to before and since the move, `.out` what pgbench said at its end, `.sums` what the database holds.
+`NAME.seconds` is how many transactions of pgbench ended in each second, `.spans` what that comes to before and since the second that the draw gave, which is not when the move was asked for, `.out` what pgbench said at its end, `.sums` what the database holds.
 
 ## 30 December, the second series
 

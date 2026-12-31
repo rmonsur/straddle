@@ -1,5 +1,5 @@
 """Writes down what was begun and how it ended, in a branch of its own that is
-pushed line by line, so that a run cannot be left out later without a trace.
+pushed line by line, so that a run that has a line cannot be left out later without a trace.
 
     ledger.py FILE EVENT [NAME=VALUE...]     adds a line, commits it, pushes it
     ledger.py FILE check                     whether each line follows the one before

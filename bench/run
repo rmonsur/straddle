@@ -69,7 +69,7 @@ while IFS=$'\t' read -r -u 3 slot workload rate arm seed after; do
     [ "$slot" != slot ] || continue
     ! grep -q "\"slot\": \"$slot\"" "$ledger" || continue
     if [ -n "$until" ] && [[ $(date -u +%H:%M) > $until ]]; then
-        note START slot="$slot" && note END slot="$slot" outcome=NOT_RUN why=the_time_was_over
+        note START slot="$slot" workload="$workload" rate="$rate" arm="$arm" seed="$seed" after_s="$after" && note END slot="$slot" outcome=NOT_RUN why=the_time_was_over
         continue
     fi
     echo "== $slot: $workload, $rate, $arm"

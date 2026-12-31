@@ -11,6 +11,8 @@ BUILD = {"worker": r"[0-9a-f]{64}", "vmm": r"[0-9a-f]{64}", "host_module": r"\w+
 IMAGE = r"\S+@sha256:[0-9a-f]{64}"
 # What each build of a comparison is: where it is from, and whether late pages are on.
 STOCK_FROM, FORK_FROM = "virtax@", "virtax-straddle@"
+# How far from the second it was to begin in a move may be asked for.
+MOMENT_WITHIN = 1.0
 ARMS = {"stock": (STOCK_FROM, "0"), "off": (FORK_FROM, "0"), "on": (FORK_FROM, "1")}
 
 
@@ -65,4 +67,7 @@ def not_comparable(record):
     asked = ["beside", *(["beside_after"] if record.get("format", 1) >= LOOKS_TWICE else [])]
     why = [f"which other machines ran {'after' if name == 'beside_after' else 'beside it'} is not known" for name in asked if not isinstance(record.get(name), list)]
     others = sorted({other for name in asked for other in record.get(name) or []})
+    timing = record.get("timing")
+    if timing and abs(timing["load_s"] - timing["target_s"]) > MOMENT_WITHIN:
+        why.append(f"it was asked for {timing['load_s']:.1f} s after the load began, and not {timing['target_s']:.0f} s")
     return [*why, *([f"these machines ran as well: {', '.join(others)}"] if others else [])]

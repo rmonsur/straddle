@@ -15,6 +15,14 @@ RECONCILE = Path(__file__).resolve().parent.parent / "bench" / "reconcile.sql"
 ENDS_WITHIN = 700
 
 
+def wait_until(target, load):
+    """Waits until the load has run for `target` seconds, and says for how long
+    it then had: setting up may have taken longer than that."""
+    began = time.monotonic()
+    time.sleep(max(0.0, target - load))
+    return {"target_s": target, "load_s": round(load + time.monotonic() - began, 1)}
+
+
 class Writers:
     kind = "writers"
     others = ()
@@ -30,7 +38,8 @@ class Writers:
         if os.environ.get("AFTER"):
             first = workload.said(self.read("4000"))[0]
             now = float(servers.read("one", "date +%s.%N"))
-            time.sleep(max(0.0, float(os.environ["AFTER"]) - (now - float(first["at"]))))
+            return wait_until(float(os.environ["AFTER"]), now - float(first["at"]))
+        return None
 
     def go_on(self, kept):
         """Until each has read all of its memory again, or for long enough."""
@@ -78,8 +87,8 @@ class Pgbench(Orders):
         self.after, self.long, self.scale = (int(os.environ[name]) for name in ("AFTER", "SECONDS_LONG", "SCALE"))
 
     def wait_for_the_moment(self):
-        began, now = self.began(), float(self.clock())
-        time.sleep(max(0.0, self.after - (now - began)))
+        began = self.began()
+        return wait_until(self.after, float(self.clock()) - began)
 
     def began(self):
         return float(self.file("began"))

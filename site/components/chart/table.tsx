@@ -1,6 +1,6 @@
-import type { ReactElement } from 'react';
+import type { ReactElement, ReactNode } from 'react';
 
-export function Table({ head, rows }: { head: string[]; rows: (string | number)[][] }): ReactElement {
+export function Table({ head, rows }: { head: string[]; rows: ReactNode[][] }): ReactElement {
   return (
     <table className="w-full text-left tabular-nums">
       <thead>
@@ -13,8 +13,8 @@ export function Table({ head, rows }: { head: string[]; rows: (string | number)[
         </tr>
       </thead>
       <tbody>
-        {rows.map((row) => (
-          <tr key={row.join('|')}>
+        {rows.map((row, line) => (
+          <tr key={line}>
             {row.map((cell, column) => (
               <td key={head[column]} className="border-b py-1.5 pr-4">
                 {cell}

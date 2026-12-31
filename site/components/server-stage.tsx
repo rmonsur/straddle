@@ -3,10 +3,12 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactElement } from 'react';
 import { moments, sceneAt } from '@/lib/drain';
 import servers from '@/lib/servers.json';
+import { DrainMoments } from './drain-moments';
 import { PlayButton } from './play-button';
 
 const LAST = Math.ceil(moments.up) + 5;
-const FIRST_SHOWN = 108;
+/** The moment in question: virtax has just said that the server is drained. */
+const FIRST_SHOWN = Math.ceil(moments.drained);
 const PACE = 8;
 const MS = 1000;
 
@@ -52,10 +54,14 @@ export function ServerStage(): ReactElement {
   return (
     <figure className="stage iso not-prose my-8 rounded-xl border">
       <style>{css}</style>
-      <p className="stage-words px-5 pt-5 text-base font-medium md:text-lg" aria-live={playing ? 'off' : 'polite'}>
+      <p className="px-5 pt-4 font-mono text-xs text-fd-muted-foreground">Recorded 30 Dec 2026</p>
+      <p className="stage-words px-5 pt-2 text-base font-medium md:text-lg" aria-live={playing ? 'off' : 'polite'}>
         {words}
       </p>
-      <div className="px-2 md:px-10" dangerouslySetInnerHTML={{ __html: servers.svg }} />
+      <div className="grid items-center lg:grid-cols-[1.7fr_1fr]">
+        <div className="px-2" dangerouslySetInnerHTML={{ __html: servers.svg }} />
+        <DrainMoments second={second} />
+      </div>
       <div className="flex items-center gap-4 px-5 pb-4">
         <PlayButton playing={playing} onClick={toggle} />
         <input
@@ -70,7 +76,11 @@ export function ServerStage(): ReactElement {
         <output className="w-14 text-right font-mono text-sm tabular-nums">{Math.round(second)} s</output>
       </div>
       <figcaption className="border-t px-5 py-3 text-xs">
-        A drain of 30 December, eight times faster. The moments are measured. Each chip stands for a 32nd of the memory, and how evenly the chips change over is drawn, not measured.
+        One drain, eight times faster. The moments are measured. Each chip stands for a 32nd of the memory, and how evenly the chips change over is an illustration.{' '}
+        <a className="underline underline-offset-2" href={`https://github.com/rmonsur/straddle/tree/entry/evidence/2026-12-30-second/drain`}>
+          What the servers logged
+        </a>
+        , and <code>python3 moves/report.py evidence/2026-12-30-second/drain/{moments.trial}</code> judges it again.
       </figcaption>
     </figure>
   );

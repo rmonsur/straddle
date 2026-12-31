@@ -1,0 +1,4 @@
+bench-913d06be58ae-pgbench-1gbit-off	431.2
+bench-a141e5dd6003-pgbench-1gbit-stock	909.0
+bench-bb030bfd07b4-pgbench-1gbit-on	361.0
+bench-cff3ec2ec80d-pgbench-1gbit-none	111.7

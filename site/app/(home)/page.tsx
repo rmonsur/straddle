@@ -11,9 +11,9 @@ const FACTS = [
 export default function Page(): ReactElement {
   return (
     <main id="main" className="mx-auto w-full max-w-6xl px-4 pb-20 pt-10 md:pt-14">
-      <h1 className="max-w-3xl text-balance text-4xl font-semibold tracking-tight md:text-5xl">Can this server be switched off?</h1>
+      <h1 className="max-w-3xl text-balance text-4xl font-semibold tracking-tight md:text-5xl">Can I turn this server off yet?</h1>
       <p className="mt-4 max-w-2xl text-pretty text-lg text-fd-muted-foreground">
-        virtax cannot move a machine that writes memory faster than the network carries, so its server cannot go. Straddle moves it, and knows when the old server is really free.
+        virtax can say “drained” while a running machine still needs memory on that server. Straddle finishes a move that virtax calls off, shows what is still owed, and holds up a normal shutdown until the last page has gone. Lose either server before that, and the machine is lost.
       </p>
       <ServerStage />
       <dl className="mt-10 grid gap-x-10 gap-y-6 border-t pt-8 md:grid-cols-[1fr_1fr_1.2fr]">

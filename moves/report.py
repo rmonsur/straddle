@@ -100,7 +100,8 @@ def check(record, log):
         orders = workload.check_orders(*reads, text(log, "kept"))
         if record["program"] == "orders":
             return orders
-        bench = transactions.check(*(text(log, kind) for kind in ("out", "sums", "spans")))
+        seconds = text(log, "seconds") or transactions.each_second(text(log, "trips"))
+        bench = transactions.check(*(text(log, kind) for kind in ("out", "sums", "spans")), seconds)
         return workload.Found([*bench.wrong, *orders.wrong], [*bench.unshown, *orders.unshown], [*bench.lines, *orders.lines])
     writers = record.get("writers", WRITERS)
     found = workload.check_writers(*reads, writers)

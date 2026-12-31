@@ -16,6 +16,7 @@ import plan
 
 PLAIN = RUN.replace(f' attempt="{A}"', "")
 OUT = "number of transactions actually processed: 200\nnumber of failed transactions: 0 (0.000%)\nexit 0\n"
+SECONDS = "0 120\n1 80\n"
 SUMS = "history 200|missing 0|balances 0|malformed 0|sizes 0"
 
 
@@ -57,13 +58,16 @@ class Ledger(unittest.TestCase):
 
 class Pgbench(unittest.TestCase):
     def test_the_database_must_hold_what_the_client_was_told(self):
-        self.assertEqual((transactions.check(OUT, SUMS, "").wrong, transactions.check(OUT, SUMS, "").unshown), ([], []))
+        self.assertEqual((transactions.check(OUT, SUMS, "", SECONDS).wrong, transactions.check(OUT, SUMS, "", SECONDS).unshown), ([], []))
         for name in transactions.ZERO:
-            self.assertTrue(transactions.check(OUT, SUMS.replace(f"{name} 0", f"{name} 2"), "").wrong)
-        self.assertTrue(transactions.check(OUT.replace("exit 0", "exit 2"), SUMS, "").wrong)
-        self.assertTrue(transactions.check(OUT.replace("transactions: 0", "transactions: 3"), SUMS, "").wrong)
-        self.assertTrue(transactions.check("", SUMS, "").unshown)
-        self.assertTrue(transactions.check(OUT, "ERROR", "").unshown)
+            self.assertTrue(transactions.check(OUT, SUMS.replace(f"{name} 0", f"{name} 2"), "", SECONDS).wrong)
+        self.assertTrue(transactions.check(OUT.replace("exit 0", "exit 2"), SUMS, "", SECONDS).wrong)
+        self.assertTrue(transactions.check(OUT.replace("transactions: 0", "transactions: 3"), SUMS, "", SECONDS).wrong)
+        self.assertTrue(transactions.check("", SUMS, "", SECONDS).unshown)
+        self.assertTrue(transactions.check(OUT, "ERROR", "", SECONDS).unshown)
+        self.assertTrue(transactions.check(OUT, SUMS.replace("200", "199"), "", SECONDS).wrong)
+        self.assertTrue(transactions.check(OUT + OUT, SUMS, "", SECONDS).unshown)
+        self.assertTrue(transactions.check(OUT, SUMS, "", "0 120\n2 80\n").unshown)
 
     def test_a_connection_that_hangs_shows_beside_one_that_goes_on(self):
         log = "".join(f"0 {n} 1000 0 {100 + n} 0\n" for n in range(20)) + "1 0 1000 0 100 0\n1 1 9000000 0 115 0\n"

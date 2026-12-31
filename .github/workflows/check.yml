@@ -22,6 +22,7 @@ jobs:
       - run: cargo test --locked
       - run: python3 -m unittest discover moves
       - run: python3 evidence/2026-12-28/replay.py && python3 moves/evidence.py check
+      - run: python3 moves/pgbench_log.py check && python3 bench/rehearse.py
       - run: shellcheck -x -S warning $(git ls-files scripts | xargs grep -lE '^#!/bin/(ba)?sh')
   kernel:
     name: memory the kernel enforces, in a virtual machine

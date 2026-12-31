@@ -10,6 +10,8 @@ import evidence
 import page
 import rates
 import report
+import series
+import transactions
 import workload
 
 DATA = evidence.ROOT.parent / "site" / "lib" / "data.json"
@@ -27,20 +29,31 @@ def speed(log):
     return [[start, round(rates.rate_in(spells, began + start))] for start in starts if began + start >= first]
 
 
-
 def transactions_of(run):
-    """[seconds since the moment of the move, pgbench's transactions a second in the five seconds from then]."""
-    each = [int(line.split()[1]) for line in report.text(page.ANNOUNCED / run["name"], "seconds").splitlines()]
+    """[seconds from the plan's second, pgbench's transactions a second in the
+    five seconds from then]. No five seconds lie on both sides of that second.
+    It is counted from the first transaction, and is not when the move was
+    asked for: that came later, and when exactly was not kept."""
+    log, mark = series.ANNOUNCED / run["name"], int(run["after_s"])
+    each = [int(line.split()[1]) for line in report.text(log, "seconds").splitlines()]
     # The last second is not a whole one.
-    spells = [each[first:first + MEAN_OF] for first in range(0, len(each) - MEAN_OF, MEAN_OF)]
-    return [[first * MEAN_OF - int(run["after_s"]), round(sum(spell) / MEAN_OF)] for first, spell in enumerate(spells)]
+    firsts = range(mark % MEAN_OF, len(each) - MEAN_OF, MEAN_OF)
+    return [[first - mark, round(sum(each[first:first + MEAN_OF]) / MEAN_OF)] for first in firsts]
+
+
+def pgbench_of(run):
+    """Nothing where its times are not whole: then none are shown."""
+    spans, seconds = (report.text(series.ANNOUNCED / run["name"], kind) for kind in ("spans", "seconds"))
+    if transactions.untimed(spans, seconds):
+        return []
+    return [{"name": run["name"], "arm": run["arm"], "points": transactions_of(run), "summary": transactions.summary(spans)}]
 
 
 def numbers():
     told = page.numbers()
     compared = [run for run in told["runs"] if run["group"] == "compared"]
     lines = [{"name": run["name"], "role": run["role"], "set": run["series_set"], "points": speed(page.SHOWN / "compared" / run["name"])} for run in compared]
-    pgbench = [{"name": run["name"], "arm": run["arm"], "points": transactions_of(run)} for run in told["bench"] if run["workload"] == "pgbench" and run["slot"] != run["name"]]
+    pgbench = [line for run in told["bench"] if run["workload"] == "pgbench" and run["name"] != run["slot"] for line in pgbench_of(run)]
     return {**told, "speed": lines, "pgbench": pgbench}
 
 

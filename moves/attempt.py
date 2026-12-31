@@ -136,7 +136,7 @@ def main():
     cursors = record["cursors"]
     kept.keep("before", program.read())
     print(f"{machine} moves from {record['from']} to {record['to']}{f', with {fault}' if fault else ''}", flush=True)
-    program.wait_for_the_moment()
+    record["timing"] = program.wait_for_the_moment()
     if expected == verdict.STILL:
         time.sleep(STILL_SECONDS)
         record["expired"] = False

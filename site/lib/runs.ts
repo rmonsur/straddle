@@ -18,6 +18,11 @@ export interface Run {
   asked?: number;
   down?: number;
   up?: number;
+  wait?: number;
+  /** The server's own boot, before and after it was started again. */
+  boot?: [string, string];
+  /** The machine's boot, and its programs' run. */
+  guest?: [string, string | number];
   confirmed?: number;
   max_ms?: number;
 }
@@ -31,14 +36,32 @@ export interface Announced {
   outcome: string;
   vx: number | null;
   said: string;
+  /** The second of the load that the draw gave for the move. */
+  after_s: string;
+  /** For how long the load had run at least when the move was asked for. */
+  load_s?: number;
+  /** Made outside the plan. The ledger says so before it begins. */
+  extra: boolean;
+  /** Where the ledger says how it ended. */
+  line: number | null;
+  stall_ms?: number | null;
   hold_ms?: number;
   tail?: number;
+}
+
+interface Span {
+  rate: number;
+  median: number;
+  p99: number;
+  longest: number;
 }
 
 export interface Transactions {
   name: string;
   arm: Arm;
   points: [number, number][];
+  /** As the run's own summary has it: before the second of the plan, and from it on. */
+  summary: { before: Span; since: Span };
 }
 
 export interface Speed {

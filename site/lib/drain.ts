@@ -4,19 +4,24 @@ const FILMED = 'drain-1230-133646-1gbit-reboot';
 
 /** The moments of one recorded drain, in seconds since it was asked for. */
 export interface Moments {
+  trial: string;
   runs: number;
   drained: number;
   asked: number;
   gone: number;
   down: number;
   up: number;
+  /** When it first said that it waits. */
+  waits: number;
+  boot: [string, string];
+  guest: string;
 }
 
 function filmed(): Moments {
   const run = runsOf('drain').find(({ name }) => name === FILMED);
-  if (!run?.drain || !run.after_drain || !run.tail || !run.asked || !run.down || !run.up) throw new Error(`${FILMED} is not whole`);
+  if (!run?.drain || !run.after_drain || !run.tail || !run.asked || !run.down || !run.up || !run.wait || !run.boot || !run.guest) throw new Error(`${FILMED} is not whole`);
   const gone = run.drain + run.after_drain;
-  return { runs: gone - run.tail, drained: run.drain, asked: run.drain + run.asked, gone, down: run.drain + run.down, up: run.drain + run.up };
+  return { trial: FILMED, waits: run.drain + run.wait, boot: run.boot, guest: run.guest[0], runs: gone - run.tail, drained: run.drain, asked: run.drain + run.asked, gone, down: run.drain + run.down, up: run.drain + run.up };
 }
 
 export const moments = filmed();

@@ -14,6 +14,7 @@ from pathlib import Path
 
 import evidence
 import report
+import series
 import verdict
 import workload
 from journal import events, named, seconds_between
@@ -21,10 +22,8 @@ from journal import events, named, seconds_between
 HERE = Path(__file__).resolve().parent
 TEMPLATE, PAGE, NUMBERS = HERE / "replay.html", HERE.parent / "docs" / "replay.html", "/* the numbers */"
 SHOWN = evidence.ROOT / "2026-12-30-second"
-ANNOUNCED = evidence.ROOT / "2026-12-31-announced"
 GROUPS = ("compared", "drain", "faster", "faults", "postgres")
 MICRO_IN_MILLI = 1000
-SLOT = ("slot", "workload", "rate", "arm", "after_s", "outcome")
 
 
 def role(record):
@@ -74,36 +73,6 @@ def run(group, log):
     return {**said, **(of_orders(log) if record["program"] == "orders" else of_writers(log))}
 
 
-def of_bench(line, log):
-    """A run of the announced benchmark, under the word its ledger ended it with."""
-    record = report.record_of(log)
-    _, target = (events(report.text(log, side), record["machine"]) for side in evidence.JOURNALS)
-    lines = [row.strip() for row in report.report(log)[0]]
-    said = next((row for row in lines if row.startswith("since ")), "") if record["program"] == "pgbench" else next(row for row in lines if row.startswith("longest without"))
-    switched = named("switch", events(report.text(log, "source"), record["machine"]))
-    ran = [event for event in named("run", target) if event.fields.get("restored") == "true"]
-    came = named("complete", target)
-    return {"name": log.name, **{name: line[name] for name in SLOT}, "vx": record.get("vx_seconds"), "said": said,
-            **({"hold_ms": switched[0].number("held_us") / MICRO_IN_MILLI} if switched else {}),
-            **({"tail": round(seconds_between(ran[0].utc, came[-1].utc), 3)} if ran and came else {})}
-
-
-def without_record(line):
-    """A run that began and whose record was lost: it is told as well."""
-    return {"name": line["slot"], **{name: line[name] for name in SLOT}, "vx": None, "said": line.get("why", "").replace("_", " ")}
-
-
-def announced():
-    """All that the ledger says was begun, in its order, whether or not there are files of it."""
-    if not ANNOUNCED.exists():
-        return []
-    told = [json.loads(line) for line in (ANNOUNCED / "ledger.jsonl").read_text().splitlines()]
-    ends = {line["slot"]: line for line in told if line["event"] == "END"}
-    files = {log.name.split("-")[1]: log for log in logs(ANNOUNCED)}
-    begun = [{**line, **ends[line["slot"]]} for line in told if line["event"] == "START" and "arm" in line]
-    return [of_bench(line, files[line["slot"]]) if line["slot"] in files else without_record(line) for line in begun]
-
-
 def logs(directory):
     return [directory / line.split("\t")[0] for line in (directory / evidence.INDEX).read_text().splitlines()]
 
@@ -112,7 +81,7 @@ def numbers():
     split = {file.name: float(re.search(r"([\d.]+) times as fast", file.read_text(errors="replace"))[1])
              for file in sorted((SHOWN / "split").glob("split-*"))}
     counts = Counter(line.split("\t")[1] for index in evidence.ROOT.rglob(evidence.INDEX) for line in index.read_text().splitlines())
-    return {"counts": dict(sorted(counts.items())), "split": split, "runs": [run(group, log) for group in GROUPS for log in logs(SHOWN / group)], "bench": announced()}
+    return {"counts": dict(sorted(counts.items())), "split": split, "runs": [run(group, log) for group in GROUPS for log in logs(SHOWN / group)], "bench": series.rows()}
 
 
 def page():
