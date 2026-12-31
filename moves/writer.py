@@ -8,6 +8,8 @@ import time
 
 BLOCK = 1 << 20
 SAYS_EVERY = 1.0
+# With GATE nothing is written until this file is there.
+GO = "/tmp/go"
 PAGES = BLOCK // mmap.PAGESIZE
 WORDS = mmap.PAGESIZE // 8
 
@@ -23,11 +25,17 @@ def bad_pages(found, wanted):
     return [at // page for at in range(0, BLOCK, page) if found[at:at + page] != wanted[at:at + page]]
 
 
-def write(who, size, boot, run):
+def wait_for_go():
+    while os.environ.get("GATE") and not os.path.exists(GO):
+        time.sleep(0.01)
+
+
+def write(who, size, boot, run, pace):
+    """`pace` is how many bytes a second it may write once its memory is full, 0 for all it can."""
     memory = mmap.mmap(-1, size, flags=mmap.MAP_PRIVATE | mmap.MAP_ANONYMOUS)
     turn = checked = bad = done = 0
     longest = 0.0
-    said = before = time.monotonic()
+    said = before = due = time.monotonic()
     while True:
         turn += 1
         for at in range(0, size, BLOCK):
@@ -39,6 +47,9 @@ def write(who, size, boot, run):
                     print(f"BAD writer {who} turn {turn} block {at // BLOCK} pages {pages[:4]}", flush=True)
                 checked += BLOCK
             memory[at:at + BLOCK] = block(turn, who, at)
+            if pace and turn > 1:
+                due = max(due + BLOCK / pace, time.monotonic() - SAYS_EVERY)
+                time.sleep(max(0.0, due - time.monotonic()))
             done += BLOCK
             now = time.monotonic()
             longest, before = max(longest, now - before), now
@@ -55,10 +66,12 @@ def main():
         boot = boot_id.read().strip()
     run = os.urandom(4).hex()
     procs, size = int(os.environ["PROCS"]), int(os.environ["MIB"]) << 20
+    pace = float(os.environ.get("MB_S") or 0) * 1e6 / procs
+    wait_for_go()
     for who in range(1, procs):
         if os.fork() == 0:
-            return write(who, size, boot, run)
-    write(0, size, boot, run)
+            return write(who, size, boot, run, pace)
+    write(0, size, boot, run, pace)
 
 
 if __name__ == "__main__":

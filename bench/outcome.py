@@ -41,7 +41,9 @@ def main():
     source, target = (events(report.text(log, side), record["machine"]) for side in ("source", "target"))
     word = outcome(record, source, target, report.report(log)[1], report.check(record, log), arm)
     whole = hashlib.sha256(b"".join(file.name.encode() + file.read_bytes() for file in sorted(log.parent.glob(f"{log.name}.*")))).hexdigest()
-    print(f"outcome={word} comparable={'no' if rules.not_comparable(record) else 'yes'} vx_seconds={record.get('vx_seconds', '-')} files_sha256={whole}")
+    timing = record.get("timing") or {}
+    asked = f" asked_after_s={timing['load_s']}" if "load_s" in timing else ""
+    print(f"outcome={word}{asked} comparable={'no' if rules.not_comparable(record) else 'yes'} vx_seconds={record.get('vx_seconds', '-')} files_sha256={whole}")
 
 
 if __name__ == "__main__":

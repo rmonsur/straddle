@@ -48,7 +48,7 @@ def kept_of(log, kind, record):
     if kind == "hook":
         # The second word is the server's own name in its cloud.
         return "".join(f"{when} {record['from']} {said}\n" for when, _, said in (line.split(" ", 2) for line in text.splitlines() if line.strip()))
-    if kind in SAMPLES and record.get("program") not in ("orders", "pgbench"):
+    if kind in SAMPLES and record.get("program") not in ("orders", "pgbench", "stress"):
         return "".join(line.strip() + "\n" for line in text.splitlines() if workload.SAID.match(line.strip()) or "BAD" in line)
     return text
 

@@ -10,6 +10,7 @@ from dataclasses import replace
 from pathlib import Path
 
 import rates
+import stress
 import verdict
 import transactions
 import workload
@@ -103,6 +104,8 @@ def check(record, log):
         seconds = text(log, "seconds") or transactions.each_second(text(log, "trips"))
         bench = transactions.check(*(text(log, kind) for kind in ("out", "sums", "spans")), seconds)
         return workload.Found([*bench.wrong, *orders.wrong], [*bench.unshown, *orders.unshown], [*bench.lines, *orders.lines])
+    if record.get("program") == "stress":
+        return stress.check(reads[0], reads[2])
     writers = record.get("writers", WRITERS)
     found = workload.check_writers(*reads, writers)
     before, _, after = map(workload.said, reads)

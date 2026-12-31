@@ -8,6 +8,8 @@ cd /tmp || exit 1
 psql -q -c 'create table orders (id bigint primary key, at timestamptz default now())'
 pgbench -i -q -s "$SCALE" > init.out 2>&1 || exit 1
 pgbench --version > version
+touch ready
+until [ -z "${GATE:-}" ] || [ -e /tmp/go ]; do sleep 0.01; done
 session="select 'session ' || pid || ' ' || extract(epoch from backend_start) from pg_stat_activity where pid = pg_backend_pid();"
 {
     printf '%s\n' "$session" '\timing on'

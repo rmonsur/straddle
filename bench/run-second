@@ -1,0 +1,91 @@
+#!/bin/bash
+# From your own computer: runs the slots of bench/second.tsv in their order, as
+# docs/benchmark-2.md has it. The ledger says that a slot began before anything
+# is set up, and how it ended whatever happened. None is begun twice.
+#
+#   bench/run-second LEDGER [PAUSE [OVER]]
+#
+# LEDGER is a file in a worktree of its own, on a branch that is pushed. After
+# PAUSE no slot is begun, and calling this again goes on. After OVER what is
+# left is written down as not run. Both are YYYY-MM-DDTHH:MM, in UTC. It ends
+# the machines of its own names, and does not begin beside any other.
+set -u
+cd "$(dirname "$0")/.." || exit 1
+. scripts/servers
+. moves/steps.sh
+ledger=${1:?the ledger} pause=${2:-9999} over=${3:-9999} plan=${PLAN:-bench/second.tsv}
+STRESS=ghcr.io/colinianking/stress-ng@sha256:ee56bd117a202e4b4344f6cd08f6fdab7d076ae58c5574387dd903b9f8817da4
+export GATE=1 GIVE_UP=300 CLIENTS=16 THREADS=4
+note() { python3 bench/ledger.py "$ledger" "$@"; }
+now() { date -u +%Y-%m-%dT%H:%M; }
+clean() { for name in database client mover; do forget $name || return 1; done; nothing_runs; }
+
+put_in_place() {
+    case $1 in
+    stock | none | apart) scripts/cluster stock ;;
+    off) STRADDLE_LATE=false scripts/cluster ours ;;
+    on) scripts/cluster ours ;;
+    esac > /dev/null && both_alive
+}
+
+# ready MACHINE FILE: waits until a program in the machine has made FILE.
+ready() { for _ in $(seq 100); do vx machine exec "$1" -- test -e "$2" > /dev/null 2>&1 && return; sleep 2; done; return 1; }
+
+# start WORKLOAD ARM LOAD SEED: sets `machine` and `client`. All of them wait to be let go.
+start() {
+    local at=one network sh=(--env POSTGRES_HOST_AUTH_METHOD=trust --command sh --command -c)
+    client=
+    case $1 in
+    writers)
+        machine=$(make_writers --env GATE=1 --env "MB_S=${3/full/0}" --on one) && [ -n "$machine" ] && sleep 10 ;;
+    stress)
+        machine=$(make mover "$STRESS" bench/stress.sh --command sh --command -c --cpus 4 --memory 6G --env "METHOD=$METHOD" \
+            --env "SECONDS_LONG=$SECONDS_LONG" --env "SEED=$4" --on one) && [ -n "$machine" ] && sleep 10 ;;
+    pgbench)
+        [ "$2" != apart ] || at=two
+        network=$(vx network list --json | python3 -c "
+import json, sys
+print(next((n['id'] for n in json.load(sys.stdin)['networks'] if n.get('name') == 'bench'), ''))")
+        [ -n "$network" ] || network=$(vx network create --name bench --json | field id)
+        machine=$(make database "$POSTGRES" bench/database.sh "${sh[@]}" --cpus 4 --memory 6G --net "eth0=$network" --known-as eth0=db --on $at)
+        client=$(make client "$POSTGRES" bench/client.sh "${sh[@]}" --env GATE=1 --env "SEED=$4" --env "SCALE=$SCALE" --env "CLIENTS=$CLIENTS" \
+            --env "THREADS=$THREADS" --env "SECONDS_LONG=$SECONDS_LONG" --memory 1G --net "eth0=$network" --on one)
+        [ -n "$machine" ] && [ -n "$client" ] && ready "$client" /tmp/ready ;;
+    esac
+}
+
+one() {
+    local slot=$1 block=$2 workload=$3 rate=$4 arm=$5 load=$6 seed=$7 after=$8 expect=open log build result
+    unset SCALE METHOD SECONDS_LONG
+    case $workload in
+    pgbench) export SCALE=100 SECONDS_LONG=300 ;;
+    stress) export METHOD=rand-set SECONDS_LONG=360 ;;
+    esac
+    build=$arm; case $arm in none | apart) expect=still build=stock ;; esac
+    log="logs/second-$slot-$workload-$arm-$load-$block"
+    note START slot="$slot" block="$block" workload="$workload" rate="$rate" arm="$arm" load="$load" seed="$seed" after_s="$after" || exit 1
+    if clean && put_in_place "$arm" && nothing_runs && limit off && start "$workload" "$arm" "$load" "$seed" && limit "$rate"; then
+        AFTER=$after BUILD=$build SET=$slot python3 moves/attempt.py "$machine" "$log" "$rate" "$expect" none "${client:-none}"
+        result=$(python3 bench/outcome.py "$log" "$build")
+    else
+        result="outcome=INVALID_SETUP why=the_machines_or_the_build_were_not_there"
+    fi
+    # shellcheck disable=SC2086 # Words of the form NAME=VALUE.
+    note END slot="$slot" $result || exit 1
+    python3 moves/report.py "$log"
+}
+
+mkdir -p logs
+while IFS=$'\t' read -r -u 3 slot block workload rate arm load seed after; do
+    [ "$slot" != slot ] || continue
+    ! grep -q "\"slot\": \"$slot\"" "$ledger" || continue
+    if [[ $(now) > $over ]]; then
+        note START slot="$slot" block="$block" workload="$workload" rate="$rate" arm="$arm" load="$load" seed="$seed" after_s="$after" &&
+            note END slot="$slot" outcome=NOT_RUN why=the_time_was_over
+        continue
+    fi
+    if [[ $(now) > $pause ]]; then echo "a pause before $slot"; break; fi
+    echo "== $(now) $slot: $workload, $arm, $load, $block"
+    one "$slot" "$block" "$workload" "$rate" "$arm" "$load" "$seed" "$after"
+done 3< "$plan"
+clean

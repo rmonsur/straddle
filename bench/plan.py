@@ -34,8 +34,8 @@ def slots(beacon, randomness):
     return planned
 
 
-def written(planned):
-    return "".join("\t".join(map(str, row)) + "\n" for row in (COLUMNS, *(slot.values() for slot in planned)))
+def written(planned, columns=COLUMNS):
+    return "".join("\t".join(map(str, row)) + "\n" for row in (columns, *(slot.values() for slot in planned)))
 
 
 def read(text):

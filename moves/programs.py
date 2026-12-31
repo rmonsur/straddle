@@ -4,6 +4,8 @@ import time
 from pathlib import Path
 
 import servers
+import stress
+import timed
 import transactions
 import workload
 
@@ -28,7 +30,7 @@ class Writers:
     others = ()
 
     def __init__(self, machine):
-        self.machine = machine
+        self.machine = self.has_load = machine
 
     def read(self, tail=TAIL):
         return servers.vx("machine", "logs", self.machine, "--tail", tail, timeout=90)[0]
@@ -57,6 +59,7 @@ class Orders:
 
     def __init__(self, database, client):
         self.database, self.client, self.others = database, client, (client,)
+        self.has_load = client
 
     def file(self, name):
         return servers.vx("machine", "exec", self.client, "--", "cat", f"/tmp/{name}", timeout=120)[0]
@@ -81,6 +84,8 @@ class Pgbench(Orders):
     """pgbench beside the single orders. It ends by itself, and then the
     database must hold what it was told is kept."""
     kind = "pgbench"
+    # Of a run whose load waited to be let go: moves/timed.py.
+    timing = None
 
     def __init__(self, database, client):
         super().__init__(database, client)
@@ -106,11 +111,30 @@ class Pgbench(Orders):
         asked = RECONCILE.read_text().replace(":scale", str(self.scale)).replace(":expected", str(transactions.finished(out) or 0))
         kept.keep("sums", servers.vx("machine", "exec", self.database, "--", "psql", "-U", "postgres", "-AtX", "-c", asked, timeout=300)[0])
         kept.keep("trips", servers.vx("machine", "exec", self.client, "--", "sh", "-c", "gzip -dc /tmp/trips.gz", timeout=600)[0])
-        kept.keep("spans", transactions.spans(Path(f"{kept.log}.trips").read_text(), self.began(), self.after, self.long))
+        kept.keep("spans", transactions.spans(Path(f"{kept.log}.trips").read_text(), *self.span()))
+
+    def span(self):
+        """When the load began, the second of it that counts, and how long it lasts."""
+        if not self.timing:
+            return self.began(), self.after, self.long
+        return self.timing["go"][1], self.timing["load_s"], self.long
+
+
+class Stress(Writers):
+    kind = "stress"
+
+    def go_on(self, kept):
+        """Until it has ended: only then does it say whether its memory was right."""
+        kept.keep("settled", self.read())
+        for _ in range(ENDS_WITHIN // LOOKS_EVERY):
+            if stress.ended(self.read("40")):
+                break
+            time.sleep(LOOKS_EVERY)
+        kept.keep("after", self.read())
 
 
 def of(machine, client):
     """The programs of a machine: a database when it has a client, else writers."""
     if not client:
-        return Writers(machine)
+        return Stress(machine) if os.environ.get("METHOD") else Writers(machine)
     return Pgbench(machine, client) if os.environ.get("SCALE") else Orders(machine, client)
