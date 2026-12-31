@@ -40,7 +40,9 @@ It is still our run, on our two servers. A result that does not rest on our word
 
 **What counts as time.** pgbench's speed and waits from the second of the move until its end, the same span in each run. `vx`'s answer, the machine's pause, the last page and the release of the old server are four different things and told apart.
 
-**Rules.** A run that began is never begun again under its name. If virtax as released moves pgbench by itself, that is the result. Before the announcement we tried the tools on pgbench with `on` and with `stock`; those two are in the evidence as well.
+**Rules.** A run that began is never begun again under its name. If virtax as released moves pgbench by itself, that is the result.
+
+**What we knew before the announcement.** We tried the tools on pgbench once with `on` and once with `stock`, on 31 December. Both moved the ordinary way, after 50 and 51 s, lost nothing, and late pages were not used. So we expect no gain from them on pgbench. We changed neither the workload nor the rules after that. Those two runs will be in the evidence as well.
 
 ## Run it yourself
 
