@@ -14,6 +14,7 @@ import workload
 
 DATA = evidence.ROOT.parent / "site" / "lib" / "data.json"
 WRITERS, BEFORE, STEP = 4, 20, 2
+MEAN_OF = 5
 
 
 def speed(log):
@@ -26,11 +27,21 @@ def speed(log):
     return [[start, round(rates.rate_in(spells, began + start))] for start in starts if began + start >= first]
 
 
+
+def transactions_of(run):
+    """[seconds since the moment of the move, pgbench's transactions a second in the five seconds from then]."""
+    each = [int(line.split()[1]) for line in report.text(page.ANNOUNCED / run["name"], "seconds").splitlines()]
+    # The last second is not a whole one.
+    spells = [each[first:first + MEAN_OF] for first in range(0, len(each) - MEAN_OF, MEAN_OF)]
+    return [[first * MEAN_OF - int(run["after_s"]), round(sum(spell) / MEAN_OF)] for first, spell in enumerate(spells)]
+
+
 def numbers():
     told = page.numbers()
     compared = [run for run in told["runs"] if run["group"] == "compared"]
     lines = [{"name": run["name"], "role": run["role"], "set": run["series_set"], "points": speed(page.SHOWN / "compared" / run["name"])} for run in compared]
-    return {**told, "speed": lines}
+    pgbench = [{"name": run["name"], "arm": run["arm"], "points": transactions_of(run)} for run in told["bench"] if run["workload"] == "pgbench"]
+    return {**told, "speed": lines, "pgbench": pgbench}
 
 
 def text():

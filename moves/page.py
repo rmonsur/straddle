@@ -82,7 +82,7 @@ def of_bench(line, log):
     switched = named("switch", events(report.text(log, "source"), record["machine"]))
     ran = [event for event in named("run", target) if event.fields.get("restored") == "true"]
     came = named("complete", target)
-    return {"name": log.name, **{name: line[name] for name in ("workload", "rate", "arm", "outcome")}, "vx": record.get("vx_seconds"), "said": said,
+    return {"name": log.name, **{name: line[name] for name in ("slot", "workload", "rate", "arm", "after_s", "outcome")}, "vx": record.get("vx_seconds"), "said": said,
             **({"hold_ms": switched[0].number("held_us") / MICRO_IN_MILLI} if switched else {}),
             **({"tail": round(seconds_between(ran[0].utc, came[-1].utc), 3)} if ran and came else {})}
 

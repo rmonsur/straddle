@@ -72,6 +72,11 @@ class Pgbench(unittest.TestCase):
         self.assertIn("longest 9000 ms, longest between two of one connection 15000 ms", said[1])
         self.assertIn("0 seconds with none", said[1])
 
+    def test_each_second_is_counted_from_where_the_first_began(self):
+        log = "0 0 500000 0 100 700000\n0 1 1000 0 101 100000\n1 0 1000 0 103 300000\n"
+        self.assertEqual(transactions.each_second(log), "0 2\n1 0\n2 0\n3 1\n")
+        self.assertEqual(transactions.each_second(""), "")
+
 
 class Outcome(unittest.TestCase):
     def word(self, source, target, arm, found=None, **changed):

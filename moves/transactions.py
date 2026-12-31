@@ -4,7 +4,7 @@ A transaction in pgbench's log: its connection, its number there, how long it
 took in microseconds, which script, and when it ended (seconds, microseconds).
 """
 import re
-from collections import defaultdict
+from collections import Counter, defaultdict
 
 from workload import Found
 
@@ -46,6 +46,15 @@ def trips(log):
         words = line.split()
         if len(words) >= 6 and words[2].isdigit():
             yield int(words[0]), int(words[4]) + int(words[5]) / MICRO, int(words[2]) / MICRO
+
+
+
+def each_second(log):
+    """How many transactions ended in each second since the first one began."""
+    ends = [(ended, ended - took) for _, ended, took in trips(log)]
+    began = min((start for _, start in ends), default=0)
+    counts = Counter(int(ended - began) for ended, _ in ends)
+    return "".join(f"{second} {counts[second]}\n" for second in range(max(counts, default=-1) + 1))
 
 
 def spans(log, began, after, long):

@@ -20,6 +20,7 @@ import sys
 from pathlib import Path
 
 import report
+import transactions
 import workload
 from journal import events
 
@@ -33,12 +34,15 @@ OWN_CHECK = "checksums.json"
 # What a machine on two servers must have printed: its program's exact totals.
 SPLIT_DID, LIFE_CHECKS = "664579 primes, 40000 adds, 4000 locked adds", 20
 JOURNALS, SAMPLES = ("source", "target"), ("before", "settled", "after")
-ONLY_SOME = ("hook", "out", "sums", "spans")
+ONLY_SOME = ("hook", "out", "sums", "spans", "seconds")
 
 
 def kept_of(log, kind, record):
     """What of one file is needed, and nothing else."""
     text = report.text(log, kind)
+    if kind == "seconds":
+        # pgbench's own log has a line for each transaction, half a million of them.
+        return text or transactions.each_second(report.text(log, "trips"))
     if kind in JOURNALS:
         return "".join(event.text + "\n" for event in events(text, record["machine"]))
     if kind == "hook":
@@ -71,7 +75,7 @@ def pack(directory, logs):
             sys.exit(f"{log} has no record")
         run = into / log.name
         for kind in ("json", "vx", *JOURNALS, *SAMPLES, "kept", *ONLY_SOME):
-            if kind in ONLY_SOME and not report.text(log, kind):
+            if kind in ONLY_SOME and not kept_of(log, kind, record):
                 continue
             Path(f"{run}.{kind}.gz").write_bytes(zipped(kept_of(log, kind, record)))
         if report.report(run)[1] != was:

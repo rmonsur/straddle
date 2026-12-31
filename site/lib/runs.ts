@@ -34,6 +34,12 @@ export interface Announced {
   tail?: number;
 }
 
+export interface Transactions {
+  name: string;
+  arm: Arm;
+  points: [number, number][];
+}
+
 export interface Speed {
   name: string;
   role: Role;
@@ -46,6 +52,7 @@ interface Data {
   runs: Run[];
   bench: Announced[];
   speed: Speed[];
+  pgbench: Transactions[];
 }
 
 /** Written by moves/for_site.py from the evidence, which a test compares again. */

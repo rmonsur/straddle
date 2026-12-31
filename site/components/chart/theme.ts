@@ -3,7 +3,7 @@ import type { Arm } from '@/lib/runs';
 
 export type Mode = 'light' | 'dark';
 
-/** Checked for colour blindness and contrast on both papers. Colour goes with the virtax that ran, never with rank. */
+/** Checked for colour blindness and contrast on both papers. Colour goes with the virtax that ran, never with rank. A run in which nothing moves is what the others are held against, and has none. */
 export const COLOURS: Record<Mode, Record<Arm, string>> = {
   light: { stock: '#c2571a', off: '#4a66b8', on: '#0a8f6c', none: '#6b7280' },
   dark: { stock: '#d9742f', off: '#6f8be0', on: '#1fa37c', none: '#9ca3af' },
