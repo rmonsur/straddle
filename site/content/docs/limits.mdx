@@ -1,0 +1,24 @@
+---
+title: Limits
+description: What it cannot do, and what we have not shown
+---
+
+## Moves that finish
+
+- **Losing either server before the last page has come loses the machine.** In our runs that is 28 to 48 seconds.
+- **A cut in the power does not wait.** Only a normal shutdown waits for the last page.
+- **virtax still says “drained” too early.** The proper place to mend that is its control node. We have [written down how](/docs/reference/drain-proposal), and not built it.
+- **One short moment is not covered.** A worker that is killed just after the cluster agreed the switch, and before it wrote down that it owes pages, forgets them, and the machine is lost. We have not seen it.
+- **A machine that writes its disk faster than the network carries** is still called off, and runs on where it was.
+
+## One machine on two servers
+
+- Two servers, two processors, up to 3 GiB of memory, and no network in the guest.
+- It cannot be paused, moved or saved.
+- Slower than one processor where both are busy in the kernel.
+
+## What we have not shown
+
+- That it holds on other hardware, or on servers that are not virtual machines themselves.
+- That it holds over weeks, or with many machines at a time.
+- That someone other than us gets the same. [Try it](/docs/check-it).

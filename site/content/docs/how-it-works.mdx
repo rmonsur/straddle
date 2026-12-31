@@ -1,0 +1,30 @@
+---
+title: How a move finishes
+description: The machine runs on the new server first, and its memory follows
+---
+
+<Diagram name="late-move" about="Server one sends memory in rounds, then the processors' state and a list of missing pages. The machine runs on server two, waits for page 7, gets it at once, then all others follow and server one may let go." caption="The green bar is where the machine runs. virtax 0.1.23 stops at the note in the middle." />
+
+1. **Rounds, as always.** virtax copies the memory while the machine runs, then copies again what was written meanwhile.
+2. **The rounds get nowhere.** One leaves nearly as much as the one before it, or virtax would call the move off. Only then does our way begin. Every other move goes as before.
+3. **The machine changes over.** The old server sends the processors' state and names every page that is still missing. The new server's kernel module marks them as late, before the machine runs there.
+4. **A late page is touched.** The module puts that processor to sleep. The worker asks for the page and the 64 KiB around it, and the processor goes on when it comes.
+5. **The rest follows** at the same time, from where the machine waited last. A page that comes twice never overwrites what the machine wrote since.
+6. **The last page.** The new server tells the old one that it may let go.
+
+<Callout type="warn" title="Between 3 and 6 the machine needs both servers">
+Losing either then loses the machine. If the network is cut or a worker restarts, it waits and goes on.
+</Callout>
+
+It is off unless a worker's configuration says so:
+
+```toml
+[own]
+move_late = true
+```
+
+## See it in a recorded drain
+
+<ServerStage />
+
+[What happens to each page, and when something breaks](/docs/reference/moves)

@@ -1,0 +1,27 @@
+---
+title: One machine on two servers
+description: An experiment. One Linux guest, half of it on each server
+---
+
+<Diagram name="split-guest" about="vx starts a worker on each server. Each runs a VMM with the straddle engine, and pages pass between them, encrypted. One Linux guest spans both, with a processor and half the memory on each." caption="virtax's own vx starts the machine. Each server's VMM runs one of its processors." />
+
+Every 4 KiB page has a home on one server. When a processor touches a page that the other server holds, the page comes over an encrypted connection, and the processor goes on.
+
+```text
+straddle# nproc
+2
+straddle# straddle-work
+straddle-work: one processor counts the primes in 6.12s
+straddle-work: 2 processors count them in 3.63s, 1.68 times as fast
+```
+
+<Diagram name="servers-split" about="Two open servers. Half of the memory chips are lit on each, and a VM block sits on both processors." caption="Half of the machine's memory at home on each server. The picture shows the arrangement, not a measurement." />
+
+| Three runs each | Two processors, against one |
+|---|---|
+| Ordinary virtax machine, one server | 1.94 to 1.96 times as fast |
+| Machine on two servers | 1.62 to 1.75 times as fast |
+
+**This is no way to get more speed today.** Counting primes keeps to its own memory, which is the best case. Compressing files took 31.1 s on both processors, where one alone took 9.7 s.
+
+[Everything about it, with every limit](/docs/reference/straddle)

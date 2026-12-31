@@ -1,0 +1,38 @@
+---
+title: Check it yourself
+description: From one minute without a server to an hour with two
+---
+
+## Judge our recordings again
+
+```bash
+python3 moves/evidence.py check          # the verdict on every run of 30 December
+shasum -c EVIDENCE.sha256                # no file changed since it was packed
+python3 -m unittest discover moves       # leaves out or changes one thing at a time: no such run may pass
+```
+
+The verdict wants every step named by the right server, for this one move, in its order. It says one of four things:
+
+| | |
+|---|---|
+| `PASS` | The logs of both servers show the whole move, and the programs in the machine are right |
+| `EXPECTED_ABORT` | virtax called the move off, as was expected, and the machine runs on |
+| `INCOMPLETE` | Something does not show. No success, and no proof of a fault either |
+| `FAIL` | A wrong page, a lost order, a machine that started again, or another end than expected |
+
+## Look at them without a terminal
+
+<a href="../../replay.html">The offline replay</a> is one file with the numbers in it, and asks for nothing from the network. You can save it.
+
+## Run it on servers of your own
+
+[The setup guide](/docs/reference/setup) goes from two empty servers to both features in about an hour. Then:
+
+```bash
+scripts/check-move 1gbit          # a busy machine moves, about four minutes
+scripts/check-drain 1gbit         # and its server is drained
+```
+
+## What the recordings cannot show
+
+The digests show that a file changed since it was packed. They do not prove how a run was made. For 14 of the runs, that no other machine ran beside them is our word, and not in the data. Mistakes of ours are kept in `spoiled/`, with what went wrong.

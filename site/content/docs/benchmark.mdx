@@ -1,0 +1,17 @@
+---
+title: The announced benchmark
+description: A workload that is not ours, in an order nobody could choose
+---
+
+We made the runs in [Results](/docs/results) with our own programs, in an order we chose. This benchmark takes both away. Its rules were public before it ran:
+
+- The main workload is `pgbench`, as it comes with PostgreSQL 17.
+- The order of the runs comes from a public random number that we named before it existed.
+- Each run has a line in a public [ledger](https://github.com/rmonsur/straddle/tree/ledger) before it begins, and another when it ends. A run that went badly cannot disappear.
+
+It is still our run, on our two servers.
+
+<BenchTable />
+<PgbenchChart />
+
+[The rules in full](/docs/reference/benchmark-rules), and how to run it yourself.

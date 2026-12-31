@@ -1,0 +1,18 @@
+import { Callout } from 'fumadocs-ui/components/callout';
+import { Card, Cards } from 'fumadocs-ui/components/card';
+import { Step, Steps } from 'fumadocs-ui/components/steps';
+import defaultMdxComponents from 'fumadocs-ui/mdx';
+import type { MDXComponents } from 'mdx/types';
+import { BenchTable, PgbenchChart } from './chart/bench';
+import { DrainChart } from './chart/drain';
+import { SpeedChart } from './chart/speed';
+import { Diagram, Film } from './diagram';
+import { ServerStage } from './server-stage';
+
+const own = { BenchTable, Callout, Card, Cards, Diagram, DrainChart, Film, PgbenchChart, ServerStage, SpeedChart, Step, Steps };
+
+export function getMDXComponents(components?: MDXComponents): MDXComponents {
+  return { ...defaultMdxComponents, ...own, ...components };
+}
+
+export const useMDXComponents = getMDXComponents;

@@ -1,0 +1,49 @@
+---
+title: For judges
+description: What this is, what to look at, and where the proof is
+---
+
+virtax moves a running machine by copying its memory while it runs. A machine that writes memory faster than the network carries never gets copied, so virtax calls the move off. Its server then cannot be emptied, and cannot be switched off.
+
+Straddle changes virtax 0.1.23 in two ways:
+
+1. **Moves that finish.** The machine runs on the new server before all of its memory is there. The pages it touches come first, the rest right after.
+2. **One machine on two servers.** One Linux guest, with a processor and half of its memory on each. This one is an experiment.
+
+## In five minutes
+
+<Steps>
+<Step>
+### Watch it
+
+<Film />
+</Step>
+<Step>
+### See what was measured
+
+[Results](/docs/results): the same machine moved nine times with three virtaxes, drained four times, and broken on purpose.
+</Step>
+<Step>
+### Judge a run again, without our servers
+
+```bash
+git clone https://github.com/rmonsur/straddle && cd straddle
+python3 moves/evidence.py check
+```
+
+It needs Python 3.9 and nothing else, and reads what the servers logged. [More ways to check](/docs/check-it).
+</Step>
+<Step>
+### Read the code that matters
+
+In [the changed virtax](https://github.com/rmonsur/virtax-straddle), `git diff 5e2917f34` shows all of it. Start with `worker/kernel/zig/Late.zig`, the host module's part, and `worker/bin/src/work/late/`, the worker's.
+</Step>
+</Steps>
+
+## What to hold against it
+
+- Until the last page has come, the machine needs both servers, and losing either loses it. That is the price of moving this way.
+- We made all runs ourselves, on two rented servers. The recordings show what happened there. They do not show that it happens everywhere.
+- Neither idea is new in itself. QEMU can finish a move this way, and GiantVM has spread one guest over several servers. What is new is that virtax does both.
+
+[All limits we know](/docs/limits)
