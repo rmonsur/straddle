@@ -9,17 +9,24 @@
 #   build/release/examples/straddle-boot                    boots a guest without a cluster
 #   straddle-fill, straddle-lend, straddle-stress, straddle-work
 #   kernel/bzImage, initramfs                               the guest
+#
+# STRADDLE_FORK names another checkout of the fork, which is built into
+# build-NAME, with the control node and vx, for `scripts/cluster tracked`.
 set -euo pipefail
 cd "$HOME"
 tools=(straddle-fill straddle-lend straddle-stress straddle-work)
 target=x86_64-unknown-linux-musl
+fork=${STRADDLE_FORK:-virtax-straddle} build=build also=()
+if [ "$fork" != virtax-straddle ]; then
+    build=build-$fork also=(-p virtax-control -p virtax-cli)
+fi
 if [ "${1:-}" = setup ]; then
-    (cd virtax-straddle && ./setup --release)
+    (cd "$fork" && ./setup --release)
 fi
 . "$HOME/.cargo/env"
 
 # So that a build that fails is not taken for the one it was to be.
-rm -f build/release/built-from
+rm -f "$build/release/built-from"
 
 echo "== the programs for the guest and the checks"
 (cd straddle && CARGO_TARGET_DIR=$HOME/build/tools cargo build --release --bins --target "$target")
@@ -27,18 +34,19 @@ for tool in "${tools[@]}"; do cp "build/tools/$target/release/$tool" .; done
 bash straddle/scripts/make-initramfs initramfs straddle-fill straddle-work
 
 echo "== the guest's kernel"
-bash straddle/guest/build-kernel "$HOME/virtax-straddle" "$HOME/kernel"
+bash straddle/guest/build-kernel "$HOME/$fork" "$HOME/kernel"
 
 echo "== virtax's worker and vmm"
-(cd virtax-straddle && CARGO_TARGET_DIR=$HOME/build cargo build --release \
-    -p virtax-worker -p virtax-vmm --bins --example straddle-boot)
+(cd "$fork" && CARGO_TARGET_DIR=$HOME/$build cargo build --release \
+    -p virtax-worker -p virtax-vmm "${also[@]}" --bins --example straddle-boot)
 
 echo "== virtax's host module, for this server's kernel"
 mkdir -p module
 # The worker's build makes it, from Zig written out as C; the newest is ours.
-find build/release/build -name virtax_host.ko -printf '%T@ %p\n' | sort -n | tail -1 | cut -d' ' -f2- |
+find "$build/release/build" -name virtax_host.ko -printf '%T@ %p\n' | sort -n | tail -1 | cut -d' ' -f2- |
     xargs -I{} cp {} module/
+[ "$build" = build ] || cp module/virtax_host.ko "$build/release/"
 
-cp built-from build/release/built-from
+cp built-from "$build/release/built-from"
 
-ls -l module/virtax_host.ko build/release/virtax-worker build/release/virtax-vmm build/release/examples/straddle-boot kernel/bzImage initramfs
+ls -l module/virtax_host.ko "$build"/release/virtax-{worker,vmm} "$build/release/examples/straddle-boot" kernel/bzImage initramfs

@@ -8,6 +8,9 @@
 # `cluster ours`   puts our worker, vmm, host module and guest in place of the
 #                  release's, and ends the machines that run. STRADDLE_LATE=false
 #                  in front leaves late pages off, as they are without a setting
+# `cluster tracked`  as `ours`, from the checkout that STRADDLE_FORK names, with its
+#                  control node and vx. The cluster then follows rules no release
+#                  knows: the way back is `wipe` and `up`
 # `cluster stock`  puts the release's back, to measure them
 # `cluster vx ...` runs vx on the first server
 # `cluster go M`   lets the load in machine M begin, and prints the first server's
@@ -28,7 +31,7 @@ releases=https://storage.googleapis.com/virtax-releases
 release=0.1.23
 pool_port=7100 pool_size=200G
 # The directory of ~/build on the first server whose worker and vmm are ours.
-our_build=${STRADDLE_BUILD:-release} our_late=${STRADDLE_LATE:-true}
+our_build=build/${STRADDLE_BUILD:-release} our_late=${STRADDLE_LATE:-true} our_fork=virtax-straddle
 subsystem=nqn.2026-12.straddle:pool
 host_one=nqn.2026-12.straddle:one host_two=nqn.2026-12.straddle:two
 # Every node needs an address of its own; only the first server uses this one.
@@ -190,10 +193,10 @@ place() {
 }
 
 ours() {
-    first run 'mkdir -p ours/straddle && strip -o ours/virtax-worker build/'"$our_build"'/virtax-worker &&
-        strip -o ours/virtax-vmm build/'"$our_build"'/virtax-vmm && cp module/virtax_host.ko build/'"$our_build"'/built-from ours/ &&
+    first run 'mkdir -p ours/straddle && strip -o ours/virtax-worker '"$our_build"'/virtax-worker &&
+        strip -o ours/virtax-vmm '"$our_build"'/virtax-vmm && cp module/virtax_host.ko '"$our_build"'/built-from ours/ &&
         cp kernel/bzImage initramfs ours/straddle/ &&
-        cp virtax-straddle/installer/node/systemd/virtax-worker.service.d/late.conf ours/ && tar -czf - ours' | second run 'tar -xzf -'
+        cp '"$our_fork"'/installer/node/systemd/virtax-worker.service.d/late.conf ours/ && tar -czf - ours' | second run 'tar -xzf -'
     # shellcheck disable=SC2016
     place ours 'insmod ours/virtax_host.ko' '/^move_late/d; s/^\[own\]$/&\nmove_late = '"$our_late"'/' '
         kernel=$(systemctl show virtax-worker -p ExecStart --value | grep -oE -- "--kernel [^ ]+" | cut -d" " -f2)
@@ -201,6 +204,16 @@ ours() {
         install -d "$(dirname "$kernel")/straddle"
         install -m 644 ours/straddle/* "$(dirname "$kernel")/straddle/"
         install -D -m 644 ours/late.conf '"$drop_in"' && systemctl daemon-reload'
+}
+
+# The control node goes first: it applies all that the workers of before know.
+tracked() {
+    our_fork=${STRADDLE_FORK:?the checkout of the fork that keeps what is owed} our_build=build-$our_fork/release
+    first run "set -e; mkdir -p ours ~/.local/bin; strip -o ours/virtax-control $our_build/virtax-control; strip -o ours/vx $our_build/vx
+        rm -f ~/.local/bin/vx; install -m 755 ours/vx ~/.local/bin/vx
+        sudo install -m 755 ours/virtax-control /usr/local/bin/virtax-control
+        sudo systemctl restart virtax-control; sleep 3; systemctl is-active virtax-control"
+    ours
 }
 
 stock() {
@@ -247,11 +260,12 @@ pool) pool ;;
 check) make_file && installer up cluster.toml --dry-run ;;
 up) make_file && installer up cluster.toml ;;
 ours) ours ;;
+tracked) tracked ;;
 stock) stock ;;
 wipe) wipe ;;
 vx) shift; run_vx "$@" ;;
 go) go "$2" ;;
 vx-at) shift; vx_at "$@" ;;
 down) for server in first second; do $server run "sudo systemctl stop 'virtax-*'"; done ;;
-*) sed -n '4,21s/^# //p' "$0" >&2; exit 2 ;;
+*) sed -n '4,24s/^# //p' "$0" >&2; exit 2 ;;
 esac

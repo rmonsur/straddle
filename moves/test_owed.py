@@ -1,0 +1,66 @@
+"""What a drain on a cluster that keeps what is owed must show."""
+import unittest
+
+import owed
+import workload
+from journal import events
+from test_verdict import A, CAME, LOST, M, PULL, RELEASE, RUN, SWITCH, at, record
+
+WAITS = [f"T{second:02} T{second:02} draining {M}" for second in range(6, 39, 4)]
+LOOKS = ("T01 T02 draining -", *WAITS, "T39 T40 drained -")
+KILLED = {"after_ms": 50, "killed": "T05", "back": "T08", "happened": True}
+
+
+def judged(seen=LOOKS, target=(PULL, RUN, CAME), found=None, **changed):
+    source, arrived = (events(at("\n".join(lines)), M) for lines in ((SWITCH, RELEASE), target))
+    return owed.judge(record(**changed), owed.looks(at("\n".join(seen))), source, arrived, found or workload.Found())
+
+
+class Drain(unittest.TestCase):
+    def expect(self, status, result):
+        self.assertEqual(result.status, status, result.reasons)
+
+    def test_passes_when_it_ends_after_the_last_page_and_said_why_it_waited(self):
+        self.expect("PASS", judged())
+        self.expect("PASS", judged(kill=KILLED))
+
+    def test_one_called_drained_while_pages_came_fails(self):
+        early = judged(seen=("T01 T02 draining -", f"T06 T06 draining {M}", "T07 T08 drained -"))
+        self.expect("FAIL", early)
+        self.assertIn("31.0 s before the last page", early.reasons[0])
+
+    def test_a_cluster_that_does_not_name_the_machine_shows_nothing(self):
+        self.expect("INCOMPLETE", judged(seen=("T06 T06 draining -", "T39 T40 drained -")))
+        self.expect("INCOMPLETE", judged(seen=("T06 T06 draining mch_other", "T39 T40 drained -")))
+        self.expect("INCOMPLETE", judged(seen=(f"T02 T02 draining {M}", "T39 T40 drained -")))
+
+    def test_one_that_never_ends_is_not_shown_to_work(self):
+        self.expect("INCOMPLETE", judged(seen=LOOKS[:-1]))
+        self.expect("INCOMPLETE", judged(seen=()))
+
+    def test_pages_must_come_late_and_all_of_them(self):
+        self.expect("INCOMPLETE", judged(target=(PULL, RUN)))
+        self.expect("INCOMPLETE", judged(target=(RUN,)))
+        self.expect("INCOMPLETE", judged(target=(PULL, RUN, CAME.replace(A, "mch_1.6"))))
+        self.expect("FAIL", judged(target=(PULL, RUN, LOST)))
+
+    def test_a_kill_that_did_not_happen_is_not_a_kill(self):
+        self.expect("INCOMPLETE", judged(kill={**KILLED, "happened": False}))
+
+    def test_a_wrong_page_or_a_machine_elsewhere_fails(self):
+        self.expect("FAIL", judged(found=workload.Found(["a page is wrong"])))
+        self.expect("FAIL", judged(after={"on": "one", "phase": "running"}))
+
+
+class Killed(unittest.TestCase):
+    def test_only_another_process_shows_that_one_was_killed(self):
+        self.assertTrue(owed.killed("killed t1 0 71\nback t2 90\n", 50)["happened"])
+        for said in ("", "killed t1 0 71", "killed t1 1 71\nback t2 90", "killed t1 0 71\nback t2 71", "killed t1 0 71\nback t2 0", "back t2 90"):
+            self.assertFalse(owed.killed(said, 50)["happened"], said)
+
+    def test_a_line_that_was_cut_off_is_no_look(self):
+        self.assertEqual(owed.looks("T1 T2 drained\nT1 T2 draining a,b\n"), [owed.Look("T1", "T2", "draining", ("a", "b"))])
+
+
+if __name__ == "__main__":
+    unittest.main()

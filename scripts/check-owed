@@ -1,0 +1,24 @@
+#!/bin/bash
+# From your own computer: drains a server on a cluster that itself keeps what
+# memory is still owed (`scripts/cluster tracked`), and says whether virtax
+# called the server drained only after the last page of its machine had left.
+#
+#   scripts/check-owed RATE [KILL_MS]
+#
+# KILL_MS kills the worker of that server so many milliseconds after it says
+# that the machine is held still for the switch.
+#
+# MACHINE is one made before; else a machine of writers is made, as by
+# scripts/check-move. What it read is in logs/; `python3 moves/owed.py --again
+# LOG` reads that again.
+set -u
+cd "$(dirname "$0")/.." || exit 1
+. scripts/servers
+. moves/steps.sh
+rate=${1:?a rate, such as 1gbit, or off} kill_ms=${2:-}
+mkdir -p logs
+limit "$rate" || { echo "the network could not be slowed" >&2; exit 1; }
+machine=${MACHINE:-$(running mover)}
+[ -n "$machine" ] || { machine=$(make_writers) && sleep 15; }
+log="logs/owed-$(date +%m%d-%H%M%S)-$rate${kill_ms:+-kill-$kill_ms}"
+exec python3 moves/owed.py "$machine" "$log" "$rate" $kill_ms
