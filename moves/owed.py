@@ -1,20 +1,24 @@
 """Drains the server of a machine of writers, on a cluster that itself keeps
 what memory is still owed, and says whether it was called drained too early.
 
-    owed.py MACHINE LOG RATE [KILL_MS]
+    owed.py MACHINE LOG RATE [between | cut]
     owed.py --again LOG
 
-KILL_MS kills the worker of the drained server that many milliseconds after it
-says that the machine is held still for the switch: around the moment the switch
-is agreed. It exits as moves/report.py does. --again reads what was kept.
+With `between` the worker of the drained server, which must be the first, is
+killed after the cluster has the switch and before the worker noted it, by
+moves/between.py. With `cut` the server, which must be the second, starts anew
+without shutting down as soon as the cluster calls it drained: as if its power
+was cut. It exits as moves/report.py does. --again reads what was kept.
 """
 import json
 import subprocess
 import sys
 import time
 from dataclasses import dataclass
+from pathlib import Path
 
 import attempt
+import drain
 import programs
 import report
 import servers
@@ -22,31 +26,16 @@ import verdict
 from journal import in_order, named, seconds_between
 
 WATCH_SECONDS, SETTLE_SECONDS, LOOKS_EVERY = 600, 300, 3
-HELD_STILL = "it is held still for the switch"
 DRAINED, DRAINING = "drained", "draining"
 NOW = "date -u +%Y-%m-%dT%H:%M:%S.%6NZ"
 # One line a look: when it was asked, when answered, and what the cluster said.
 SAYS = ("import json,sys; d=json.load(sys.stdin); owes=d.get(\"owesMemoryTo\") or d.get(\"owes_memory_to\") or []; "
         "print(d.get(\"membership\"), \",\".join(owes) or \"-\")")
-KILL = """
-import datetime, subprocess, sys, time
-machine, words, after, cursor = sys.argv[1], sys.argv[2], float(sys.argv[3]) / 1000, sys.argv[4]
-def now(): return datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
-def process(): return subprocess.run(["systemctl", "show", "virtax-worker", "-p", "MainPID", "--value"], capture_output=True, text=True).stdout.strip()
-was = process()
-told = subprocess.Popen(["journalctl", "-u", "virtax-worker", "--after-cursor", cursor, "-f", "-o", "cat"], stdout=subprocess.PIPE, text=True)
-for line in told.stdout:
-    if machine in line and words in line:
-        time.sleep(after)
-        killed = subprocess.run(["kill", "-9", was]).returncode
-        print("killed", now(), killed, was, flush=True)
-        break
-told.kill()
-for _ in range(300):
-    if process() not in ("0", "", was): break
-    time.sleep(0.1)
-print("back", now(), process(), flush=True)
-"""
+BETWEEN, CUT = "between", "cut"
+# The server each needs: vx is on the first, and the first has the control node.
+NEEDS = {BETWEEN: "one", CUT: "two"}
+# What the worker logged is on its disk first. Nothing else is written out.
+CUT_OFF = f"sudo journalctl --sync; {NOW}; sudo sh -c '(sleep 0.05; echo b > /proc/sysrq-trigger) > /dev/null 2>&1 &'"
 
 
 @dataclass(frozen=True)
@@ -101,19 +90,43 @@ def judge(record, seen, source, target, found):
         wrong.append(f"the server was called drained {seconds_between(drained[0].answered, came.utc):.1f} s before the last page had come")
     if not any(look.membership == DRAINING and record["machine"] in look.owes and in_order(pulled.utc, look.asked, came.utc) for look in seen):
         unshown.append("that the cluster named the machine while its pages still came")
-    if record.get("kill") and not record["kill"].get("happened"):
-        unshown.append("that the worker was killed, and another one started")
-    return verdict.verdict(wrong, unshown)
+    return verdict.verdict(wrong, [*unshown, *not_broken(record)])
 
 
-def tell(record, seen, target, found):
+def was_between(kill):
+    """Whether the cluster had the switch then, and the worker had not noted it."""
+    found = kill.get("found") or {}
+    return found.get("note") == "prepared" and bool(found.get("on")) and found["on"] == found.get("to")
+
+
+def not_broken(record):
+    """What was to be broken on the way, and does not show that it was."""
+    kill, cut = record.get("kill"), record.get("cut")
+    if kill and not kill.get("happened"):
+        yield "that the worker was killed, and another one started"
+    if kill and kill.get("aim") == BETWEEN and not was_between(kill):
+        yield "that it was killed after the cluster had the switch and before it noted that"
+    if cut and not (cut.get("boot_after") and cut["boot_after"] != cut.get("boot_before")):
+        yield "that the server started anew"
+
+
+def tell_broken(record, drained, source):
+    kill, cut = record.get("kill") or {}, record.get("cut")
+    switched = last_of("switch", source)
+    if kill.get("happened"):
+        after = seconds_between(switched.utc, kill["killed"]) if switched else None
+        when = "" if after is None or after < 0 else f" {after * 1000:.0f} ms after it had switched the machine over"
+        yield f"the old worker was killed{when}, and was back {seconds_between(kill['killed'], kill['back']):.1f} s later"
+        if was_between(kill):
+            yield "  the cluster had the switch then, and the worker had not noted it"
+    if cut and drained:
+        yield f"the old server was cut off {seconds_between(drained[0].answered, cut['asked']):.1f} s after it was called drained, without shutting down"
+
+
+def tell(record, seen, source, target, found):
     came, drained = last_of("complete", target), [look for look in seen if look.membership == DRAINED]
     naming = [look for look in seen if record["machine"] in look.owes]
-    kill = record.get("kill") or {}
-    if kill.get("happened"):
-        runs = last_of("run", target)
-        when = "before" if runs and in_order(kill["killed"], runs.utc) else "after"
-        yield f"the old worker was killed {kill['after_ms']} ms after the machine was held still, {when} it ran there, and was back {seconds_between(kill['killed'], kill['back']):.1f} s later"
+    yield from tell_broken(record, drained, source)
     if naming:
         yield f"for {seconds_between(naming[0].asked, naming[-1].answered):.1f} s the cluster said that the machine still needs memory of {record['from']}"
     if came and drained:
@@ -121,20 +134,29 @@ def tell(record, seen, target, found):
     yield from found.lines
 
 
-def report_on(log):
+def reading(log):
+    """What there is to say of the drain, and its verdict. It needs no server."""
     record = report.record_of(log)
     source, target = (report.events(report.text(log, side), record["machine"]) for side in ("source", "target"))
     found, seen = report.check(record, log), looks(report.text(log, "looks"))
-    result = judge(record, seen, source, target, found)
-    print("\n".join([*tell(record, seen, target, found), result.status, *(f"  {why}" for why in result.reasons)]))
-    return result.exit
+    return list(tell(record, seen, source, target, found)), judge(record, seen, source, target, found)
 
 
-def killed(said, after_ms):
+def killed(said):
     words = {line.split()[0]: line.split()[1:] for line in said.splitlines() if line.startswith(("killed ", "back "))}
     did, back = words.get("killed") or [], words.get("back") or []
-    happened = len(did) == 3 and did[1] == "0" and len(back) == 2 and back[1] not in ("0", did[2])
-    return {"after_ms": after_ms, "killed": did[0] if did else "", "back": back[0] if back else "", "happened": happened}
+    happened = len(did) == 4 and did[1] == "0" and len(back) == 2 and back[1] not in ("0", did[2])
+    try:
+        found = json.loads(did[3])
+    except (IndexError, ValueError):
+        found = {}
+    return {"killed": did[0] if did else "", "back": back[0] if back else "", "happened": happened, "found": found}
+
+
+def cut_off(server, boot_before):
+    """Starts the server anew as a cut in the power would, and waits for it."""
+    said, _ = servers.on(server, CUT_OFF)
+    return {"boot_before": boot_before, "asked": (said.split() or [""])[0], "boot_after": drain.came_back(server, boot_before)}
 
 
 def settled(record, kept):
@@ -147,19 +169,25 @@ def settled(record, kept):
         time.sleep(LOOKS_EVERY)
 
 
-def drained_once(record, program, kept, after_ms):
-    server, killer = record["from"], None
-    if after_ms is not None:
-        words = " ".join(f"'{word}'" for word in (record["machine"], HELD_STILL, after_ms, record["cursors"]["source"]))
-        killer = started(server, f"sudo python3 -c '{KILL.replace(chr(39), chr(34))}' {words}")
+def kills(record):
+    """The program that kills the worker, begun on its server."""
+    program = Path(__file__).with_name("between.py").read_text()
+    return started(record["from"], f"cat > between.py <<'EOF'\n{program}\nEOF\nsudo python3 between.py {record['machine']} {record['to']}")
+
+
+def drained_once(record, program, kept, broken):
+    server = record["from"]
+    boot, killer = servers.boot(server), kills(record) if broken == BETWEEN else None
     said, status = servers.vx("node", "drain", server)
     if status != 0:
         sys.exit(f"the server cannot be drained: {said}")
     record["vx_exit"] = status
     try:
         kept.keep("looks", started("one", watching(server)).communicate()[0])
+        if broken == CUT:
+            record["cut"] = cut_off(server, boot)
         if killer:
-            record["kill"] = killed(killer.communicate(timeout=60)[0], after_ms)
+            record["kill"] = {"aim": BETWEEN, **killed(killer.communicate(timeout=60)[0])}
         settled(record, kept)
         attempt.finish(record, program, record["cursors"], kept)
     finally:
@@ -168,17 +196,21 @@ def drained_once(record, program, kept, after_ms):
 
 def main():
     if sys.argv[1] == "--again":
-        sys.exit(report_on(sys.argv[2]))
+        sys.exit(report.show(*reading(sys.argv[2])))
     machine, log, rate = sys.argv[1:4]
-    after_ms = int(sys.argv[4]) if len(sys.argv) > 4 else None
+    broken = sys.argv[4] if len(sys.argv) > 4 else None
+    if broken not in (None, *NEEDS):
+        sys.exit(__doc__)
     kept = attempt.Kept(log)
     record = attempt.begin(machine, rate, verdict.LATE)
+    if record["from"] != NEEDS.get(broken, record["from"]):
+        sys.exit(f"{machine} runs on {record['from']}, and must run on {NEEDS[broken]} for this")
     program = programs.Writers(machine)
     record.update(program=program.kind, beside=servers.beside(machine))
     kept.keep("before", program.read())
     print(f"{machine} runs on {record['from']}, which is drained", flush=True)
-    drained_once(record, program, kept, after_ms)
-    sys.exit(report_on(log))
+    drained_once(record, program, kept, broken)
+    sys.exit(report.show(*reading(log)))
 
 
 if __name__ == "__main__":

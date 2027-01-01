@@ -65,6 +65,15 @@ class Check(unittest.TestCase):
         with mock.patch.object(evidence.report, "text", return_value=said):
             self.assertEqual(evidence.kept_of("a", "hook", {"from": "two"}), said.replace("dev2.zone.project.internal", "two"))
 
+    def test_a_drain_that_a_cluster_answered_for_is_judged_by_what_it_said(self):
+        said = {"looks": "T1 T2 draining -\n"}
+        with mock.patch.object(evidence.report, "text", side_effect=lambda _, kind: said.get(kind, "")), \
+                mock.patch.object(evidence.owed, "reading", return_value="of the cluster"), \
+                mock.patch.object(evidence.report, "report", return_value="of the move"):
+            self.assertEqual(evidence.reading("a"), "of the cluster")
+            said.clear()
+            self.assertEqual(evidence.reading("a"), "of the move")
+
     def test_a_failed_test_shows(self):
         passed = "test a ... ok\ntest result: ok. 1 passed; 0 failed; 0 ignored"
         self.assertTrue(evidence.shows("tests-a.txt", passed))

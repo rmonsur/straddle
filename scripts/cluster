@@ -11,6 +11,8 @@
 # `cluster tracked`  as `ours`, from the checkout that STRADDLE_FORK names, with its
 #                  control node and vx. The cluster then follows rules no release
 #                  knows: the way back is `wipe` and `up`
+# `cluster back`   gives the second server what it forgets when it starts again:
+#                  our host module, and how to reach the first one's worker
 # `cluster stock`  puts the release's back, to measure them
 # `cluster vx ...` runs vx on the first server
 # `cluster go M`   lets the load in machine M begin, and prints the first server's
@@ -37,6 +39,8 @@ host_one=nqn.2026-12.straddle:one host_two=nqn.2026-12.straddle:two
 # Every node needs an address of its own; only the first server uses this one.
 worker_at=10.128.0.250
 machines_port=6082
+# Seconds for which every node must know newer rules before they hold.
+raised_after=30
 
 make_file() {
     mkdir -p .cluster/bin && chmod 700 .cluster
@@ -207,8 +211,24 @@ ours() {
 }
 
 # The control node goes first: it applies all that the workers of before know.
+back() {
+    way_to_worker
+    # The release's module is there first, as the server loads that by itself.
+    second run 'set -e; sudo systemctl stop virtax-worker virtax-storage
+        ours=$(modinfo -F srcversion ours/virtax_host.ko)
+        [ "$(cat /sys/module/virtax_host/srcversion 2> /dev/null)" = "$ours" ] || {
+            sudo pkill -f "^/usr/local/bin/virtax-vmm " || true
+            for _ in $(seq 50); do [ -d /sys/module/virtax_host ] || break; sudo rmmod virtax_host 2> /dev/null || sleep 0.1; done
+            sudo insmod ours/virtax_host.ko; }
+        sudo systemctl restart virtax-storage virtax-worker; sleep 3
+        systemctl is-active virtax-storage virtax-worker'
+}
 tracked() {
     our_fork=${STRADDLE_FORK:?the checkout of the fork that keeps what is owed} our_build=build-$our_fork/release
+    # virtax waits an hour before a cluster follows newer rules; a test does not.
+    local sooner="sudo sh -c 'for f in control worker; do [ ! -f /etc/virtax/\$f.toml ] ||
+        sed -i \"/^raise_after/d; s/^\[common\]\$/&\\nraise_after = $raised_after/\" /etc/virtax/\$f.toml; done'"
+    first run "$sooner" && second run "$sooner"
     first run "set -e; mkdir -p ours ~/.local/bin; strip -o ours/virtax-control $our_build/virtax-control; strip -o ours/vx $our_build/vx
         rm -f ~/.local/bin/vx; install -m 755 ours/vx ~/.local/bin/vx
         sudo install -m 755 ours/virtax-control /usr/local/bin/virtax-control
@@ -261,11 +281,12 @@ check) make_file && installer up cluster.toml --dry-run ;;
 up) make_file && installer up cluster.toml ;;
 ours) ours ;;
 tracked) tracked ;;
+back) back ;;
 stock) stock ;;
 wipe) wipe ;;
 vx) shift; run_vx "$@" ;;
 go) go "$2" ;;
 vx-at) shift; vx_at "$@" ;;
 down) for server in first second; do $server run "sudo systemctl stop 'virtax-*'"; done ;;
-*) sed -n '4,24s/^# //p' "$0" >&2; exit 2 ;;
+*) sed -n '4,26s/^# //p' "$0" >&2; exit 2 ;;
 esac

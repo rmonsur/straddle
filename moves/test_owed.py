@@ -54,12 +54,33 @@ class Drain(unittest.TestCase):
 
 class Killed(unittest.TestCase):
     def test_only_another_process_shows_that_one_was_killed(self):
-        self.assertTrue(owed.killed("killed t1 0 71\nback t2 90\n", 50)["happened"])
-        for said in ("", "killed t1 0 71", "killed t1 1 71\nback t2 90", "killed t1 0 71\nback t2 71", "killed t1 0 71\nback t2 0", "back t2 90"):
-            self.assertFalse(owed.killed(said, 50)["happened"], said)
+        self.assertTrue(owed.killed("killed t1 0 71 x\nback t2 90\n")["happened"])
+        for said in ("", "killed t1 0 71 x", "killed t1 1 71 x\nback t2 90", "killed t1 0 71 x\nback t2 71", "killed t1 0 71 x\nback t2 0", "back t2 90"):
+            self.assertFalse(owed.killed(said)["happened"], said)
+
+    def test_it_was_between_the_two_only_where_the_cluster_had_it_and_the_note_did_not(self):
+        between = owed.killed('killed t1 0 71 {"note":"prepared","on":"two","to":"two"}\nback t2 90\n')
+        self.assertTrue(owed.was_between(between))
+        for note, on in (("owed", "two"), ("prepared", "one"), ("", "two")):
+            other = {**between, "found": {"note": note, "on": on, "to": "two"}}
+            self.assertFalse(owed.was_between(other))
+            self.expect_between("INCOMPLETE", other)
+        self.expect_between("PASS", between)
+
+    def expect_between(self, status, kill):
+        self.assertEqual(judged(kill={**kill, "aim": owed.BETWEEN}).status, status)
 
     def test_a_line_that_was_cut_off_is_no_look(self):
         self.assertEqual(owed.looks("T1 T2 drained\nT1 T2 draining a,b\n"), [owed.Look("T1", "T2", "draining", ("a", "b"))])
+
+
+class Cut(unittest.TestCase):
+    CUT = {"boot_before": "a", "boot_after": "b", "asked": "T40"}
+
+    def test_a_server_cut_off_must_have_started_anew(self):
+        self.assertEqual(judged(cut=self.CUT).status, "PASS")
+        for boot in ("", "a"):
+            self.assertEqual(judged(cut={**self.CUT, "boot_after": boot}).status, "INCOMPLETE")
 
 
 if __name__ == "__main__":

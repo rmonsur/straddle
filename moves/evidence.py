@@ -19,6 +19,7 @@ import hashlib
 import sys
 from pathlib import Path
 
+import owed
 import report
 import transactions
 import workload
@@ -34,7 +35,13 @@ OWN_CHECK = "checksums.json"
 # What a machine on two servers must have printed: its program's exact totals.
 SPLIT_DID, LIFE_CHECKS = "664579 primes, 40000 adds, 4000 locked adds", 20
 JOURNALS, SAMPLES = ("source", "target"), ("before", "settled", "after")
-ONLY_SOME = ("hook", "out", "sums", "spans", "seconds")
+ONLY_SOME = ("looks", "hook", "out", "sums", "spans", "seconds")
+
+
+def reading(log):
+    """What there is to say of a run, and its verdict. One with looks is a drain
+    of a cluster that keeps what is owed, which is judged by what that said."""
+    return owed.reading(log) if report.text(log, "looks") else report.report(log)
 
 
 def kept_of(log, kind, record):
@@ -70,7 +77,7 @@ def pack(directory, logs):
     into.mkdir(parents=True, exist_ok=True)
     rows = dict(line.split("\t", 1) for line in (into / INDEX).read_text().splitlines()) if (into / INDEX).exists() else {}
     for log in map(Path, logs):
-        record, was = report.record_of(log), report.report(log)[1]
+        record, was = report.record_of(log), reading(log)[1]
         if record is None:
             sys.exit(f"{log} has no record")
         run = into / log.name
@@ -78,7 +85,7 @@ def pack(directory, logs):
             if kind in ONLY_SOME and not kept_of(log, kind, record):
                 continue
             Path(f"{run}.{kind}.gz").write_bytes(zipped(kept_of(log, kind, record)))
-        if report.report(run)[1] != was:
+        if reading(run)[1] != was:
             sys.exit(f"{log} reads otherwise once packed")
         rows[log.name] = f"{was.status}\t{digest(run)}"
         print(f"{log.name}: {was.status}")
@@ -153,7 +160,7 @@ def check(directory):
     for index in sorted(Path(directory).rglob(INDEX)):
         for line in index.read_text().splitlines():
             name, status, wanted = line.split("\t")
-            lines, result = report.report(index.parent / name)
+            lines, result = reading(index.parent / name)
             print(f"\n{index.parent.name}/{name}")
             report.show(lines, result)
             runs += 1
