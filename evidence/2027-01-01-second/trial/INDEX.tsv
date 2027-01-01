@@ -1,0 +1,5 @@
+second-trya-stress-on-full-0	PASS	a6451746820b5a67
+second-tryb-writers-on-120-0	PASS	92c7fd82ee9184bd
+second-tryc-pgbench-on-full-0	PASS	6c47273525c27f40
+second-tryd-pgbench-apart-full-0	PASS	722a898d33d0bde1
+second-trye-stress-off-full-0	EXPECTED_ABORT	c9179926df365904

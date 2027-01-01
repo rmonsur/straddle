@@ -6,9 +6,10 @@ description: From one minute without a server to an hour with two
 ## Judge our recordings again
 
 ```bash
-python3 moves/evidence.py check          # the verdict on every run of 30 and 31 December
+python3 moves/evidence.py check          # the verdict on every run since 30 December
 shasum -c EVIDENCE.sha256                # no file changed since it was packed
 python3 moves/pgbench_log.py check       # pgbench's numbers, from its own log of each transaction
+python3 moves/second.py                  # the second benchmark's tables
 python3 bench/rehearse.py                # the announced benchmark: plan, ledger and files fit together
 python3 -m unittest discover moves       # leaves out or changes one thing at a time: no such run may pass
 ```
@@ -24,7 +25,7 @@ The verdict wants every step named by the right server, for this one move, in it
 
 ## The four that failed
 
-Of the 75 runs, 54 are `PASS` and 17 `EXPECTED_ABORT`. Four are `FAIL`, and still there:
+Of the 124 runs, 88 are `PASS` and 32 `EXPECTED_ABORT`. Four are `FAIL`, and still there:
 
 | Run | What happened |
 |---|---|

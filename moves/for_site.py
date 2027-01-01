@@ -10,6 +10,7 @@ import evidence
 import page
 import rates
 import report
+import second
 import series
 import transactions
 import workload
@@ -54,7 +55,7 @@ def numbers():
     compared = [run for run in told["runs"] if run["group"] == "compared"]
     lines = [{"name": run["name"], "role": run["role"], "set": run["series_set"], "points": speed(page.SHOWN / "compared" / run["name"])} for run in compared]
     pgbench = [line for run in told["bench"] if run["workload"] == "pgbench" and run["name"] != run["slot"] for line in pgbench_of(run)]
-    return {**told, "speed": lines, "pgbench": pgbench}
+    return {**told, "speed": lines, "pgbench": pgbench, "second": second.read(series.SECOND)}
 
 
 def text():

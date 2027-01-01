@@ -1,0 +1,34 @@
+---
+title: The second benchmark
+description: Three blocks, moves asked for on time, and a memory test that is not ours
+---
+
+The [first announced benchmark](/docs/benchmark) had one run of each kind, and its moves began late. So we made another, with three blocks, each build once first, once second and once third, and [stress-ng](https://github.com/ColinIanKing/stress-ng), a memory test that is not ours. The rules and the analysis were public before the order was drawn. We ran it ourselves, on our two servers.
+
+| Over 1 Gbit/s | virtax 0.1.23 | Our build, late pages off | Our build, late pages on |
+|---|---|---|---|
+| Our four programs | called off, 3 of 3 | called off, 3 of 3 | **moved, 3 of 3, in 76 to 77 s** |
+| stress-ng | called off, 3 of 3 | called off, 3 of 3 | **moved, 3 of 3, in 76 s** |
+| pgbench | moved, 3 of 3 | moved, 3 of 3 | moved, 3 of 3, no gain |
+
+- **Nothing was lost.** No page was wrong, and 5,107,127 transactions and 49,209 numbered orders were all there.
+- **The price:** with late pages a program waited up to 0.80 s to write, and 0.91 s once in the sweep below, against 0.37 s where the move was called off. And for 37 s the machine needed both servers.
+- **pgbench** moved the ordinary way each time. In each block the three builds are within 3 % of one another.
+
+## How fast must it write?
+
+One run for each speed: a look, not a test. The network carries about 118 MB/s. At 60 and 90 MB/s both builds moved the machine. At 120 and 180 MB/s only late pages did, in 76 to 77 s, and the other build called the move off after 213 to 214 s. That is as we had expected before the draw.
+
+<SweepTable />
+
+## Every run
+
+<SecondTable />
+
+One move, stress-ng with virtax 0.1.23 in the third block, was asked for 1.4 s late. It is counted, and its times are left out of the medians. All others were asked for within 0.03 s. Each row links to its line in the ledger and to its files. The longest wait is that of one program, or for pgbench of one transaction that ended after the move was asked for.
+
+```bash
+python3 moves/second.py          # the medians, from the evidence
+```
+
+[The rules, what was fixed before, and every number](/docs/reference/benchmark-2-rules).

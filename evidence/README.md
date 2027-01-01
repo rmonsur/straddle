@@ -3,9 +3,20 @@
 What our checks read from the servers, for anyone to judge again. It needs Python 3.9 and nothing else: no server, no network.
 
 ```bash
-python3 moves/evidence.py check                # the verdict on each run of 30 and 31 December
+python3 moves/evidence.py check                # the verdict on each run since 30 December
 python3 evidence/2026-12-28/replay.py          # the runs of 28 December; --step waits for Enter after each
 ```
+
+## 1 January, the second announced benchmark
+
+`2027-01-01-second/`, by [rules that were public first](../docs/benchmark-2.md), which also say what came out. `python3 moves/second.py` makes its tables.
+
+| Directory | What | Verdicts |
+|---|---|---|
+| the directory itself | The 44 runs of the plan, begun in the night to 1 January. `ledger.jsonl` and `plan.tsv` are as they were pushed | `EXPECTED_ABORT` for the four programs and stress-ng without late pages, from 120 MB/s on in the sweep, `PASS` for all others |
+| `trial/` | Five runs from before the announcement, to try the tools, with their ledger and plan | `EXPECTED_ABORT` for stress-ng with late pages off, `PASS` for the others |
+
+A record's `timing` says when the load was let go, when the move was asked for and when `vx` answered, all by the first server's clock. In the runs without a move `asked` is the second in which one would have been.
 
 ## 31 December, the announced benchmark
 

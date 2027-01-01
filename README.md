@@ -4,7 +4,7 @@
 
 - **Base:** [virtax](https://virtax.dev) 0.1.23 @ `5e2917f34`
 - **Changed virtax:** [rmonsur/virtax-straddle](https://github.com/rmonsur/virtax-straddle), branch `entry`; measured build @ `3c516ffc9`
-- **Evidence:** [evidence/](evidence/README.md), 75 recorded runs, sealed by `EVIDENCE.sha256`
+- **Evidence:** [evidence/](evidence/README.md), 124 recorded runs, sealed by `EVIDENCE.sha256`
 - **Site for judges:** [rmonsur.github.io/straddle](https://rmonsur.github.io/straddle/)
 - **Video:** [2 min 40 s](docs/straddle.mp4)
 
@@ -22,7 +22,7 @@
 
 ## Abstract
 
-virtax moves a running machine by copying its memory while it runs, and calls the move off when the machine writes faster than the network carries. The server under such a machine cannot be emptied: with one on it, `vx node drain` had not ended after 2 h 18 min and 37 moves. We change virtax 0.1.23 so that the machine runs on the new server before all of its memory is there. The pages it touches come first and the rest right after. The same machine then moves in 84 s, stands still for 0.15 s, and its server is drained in 93 to 96 s, four of four times. No page was wrong and no confirmed order was lost, also when the network was cut and either worker was started again on the way. The price is that until the last page has come, 28 to 49 s in our runs, losing either server loses the machine; a normal shutdown waits for that page, a cut in the power does not. A second part, an experiment, runs one Linux guest on two servers at once, with a processor and half of the memory on each. All runs are our own, on two rented servers, and what they logged can be judged again without a server.
+virtax moves a running machine by copying its memory while it runs, and calls the move off when the machine writes faster than the network carries. The server under such a machine cannot be emptied: with one on it, `vx node drain` had not ended after 2 h 18 min and 37 moves. We change virtax 0.1.23 so that the machine runs on the new server before all of its memory is there. The pages it touches come first and the rest right after. The same machine then moves in 84 s, stands still for 0.15 s, and its server is drained in 93 to 96 s, four of four times. No page was wrong and no confirmed order was lost, also when the network was cut and either worker was started again on the way. The price is that until the last page has come, 28 to 49 s in our runs, losing either server loses the machine; a normal shutdown waits for that page, a cut in the power does not. A second part, an experiment, runs one Linux guest on two servers at once, with a processor and half of the memory on each. In a second benchmark, by rules and an order that were public first, only late pages moved a machine under stress-ng, a memory test that is not ours: three of three times, where virtax 0.1.23 called the move off three of three. All runs are our own, on two rented servers, and what they logged can be judged again without a server.
 
 ## Contents
 
@@ -203,6 +203,25 @@ On 31 December we ran `pgbench` and the four programs again, by [rules](docs/ben
 
 The laptop that runs the checks lost its network while one run was being read, so that run is `INCOMPLETE`. Its log shows the move called off, and not after how long. We made one more like it at the end, outside the plan. The draw gave the same order in all three blocks, so a server that drifted could look like a difference.
 
+### 4.7 A second one, with three blocks
+
+That benchmark had one run of each kind, and moves that began late. So we made [another](docs/benchmark-2.md), in the night to 1 January: 44 runs, three blocks with each build once first, once second and once third, every move asked for by the server's own clock, and [stress-ng](https://github.com/ColinIanKing/stress-ng) beside our own programs. The rules and the analysis were public before the order was drawn. We ran this one ourselves as well.
+
+**Table 6.** Three runs of each kind over 1 Gbit/s, and when `vx` answered.
+
+| | virtax 0.1.23 | our build, late pages off | our build, late pages on |
+|---|---|---|---|
+| Four programs | called off, 3 of 3 | called off, 3 of 3 | **moved, 3 of 3: 76.5, 76.6, 76.3 s** |
+| stress-ng | called off, 3 of 3 | called off, 3 of 3 | **moved, 3 of 3: 75.8, 76.2, 76.0 s** |
+| pgbench | moved, 3 of 3: 43.4, 43.0, 42.0 s | moved, 3 of 3: 43.4, 42.5, 41.8 s | moved, 3 of 3: 43.4, 42.6, 42.0 s |
+
+- **Nothing was lost:** no wrong page, and all of 5,107,127 transactions and 49,209 numbered orders were there.
+- **The price:** with late pages a program could not write for up to 0.80 s, and for 0.91 s once in the sweep, against 0.37 s where the move was called off. The machine needed both servers for 37 s.
+- **No gain for pgbench.** It never needed late pages, and in each block the three builds were within 3 % of one another.
+- **Where it begins to matter:** with our programs held to 60 and 90 MB/s, both builds moved the machine, and late pages saved next to nothing. At 120 and 180 MB/s only late pages moved it. The network carries about 118 MB/s. This is one run for each speed.
+
+One move, stress-ng with virtax 0.1.23, was asked for 1.4 s late. It is counted, and its times are left out of the medians. [Every run, with its line in the ledger](https://rmonsur.github.io/straddle/docs/second-benchmark/).
+
 ## 5. One machine on two servers
 
 <picture>
@@ -214,7 +233,7 @@ The laptop that runs the checks lost its network while one run was being read, s
 
 When a processor touches a page that the other server holds, the page comes over an encrypted connection. virtax's own `vx` starts such a machine, stops it and opens its console.
 
-**Table 6.** Counting primes on two processors, against one. Three runs each.
+**Table 7.** Counting primes on two processors, against one. Three runs each.
 
 | | |
 |---|---|
@@ -241,7 +260,8 @@ Neither idea is new in itself. QEMU can finish a move this way, where it is call
 - A worker killed in one short moment, after the cluster agreed the switch and before it wrote down that it owes pages, loses the machine. We have not seen it, and nothing rules it out.
 - A machine whose *disk* is written faster than the network carries is still called off, and runs on where it was.
 - All runs are ours, on two servers that are virtual machines themselves. The digests show that a recording changed since it was packed, not how it was made.
-- The announced benchmark has one run for each case. It shows what happened, not how often it does. Its moves began later than its rules said.
+- The first announced benchmark has one run for each case, and its moves began later than its rules said. The second has three. That shows a range, and no statistical significance.
+- All is measured with virtax 0.1.23. There are newer releases, and we have not measured them.
 - For 14 of the runs, that no other machine ran beside them is our word, and not in the data.
 - Seven runs were set up wrongly. They are kept in `spoiled/`, and no number here is from them.
 - The machine on two servers has two processors, at most 3 GiB of memory and no network, and cannot be paused, moved or saved.
@@ -251,10 +271,11 @@ Neither idea is new in itself. QEMU can finish a move this way, where it is call
 **Judge our recordings again.** It needs Python 3.9, and no server or network:
 
 ```bash
-python3 moves/evidence.py check          # the verdict on every run of 30 and 31 December
+python3 moves/evidence.py check          # the verdict on every run since 30 December
 shasum -c EVIDENCE.sha256                # no file changed since it was packed
 python3 moves/pgbench_log.py check       # Figure 7 and its numbers, from pgbench's own log
 python3 bench/rehearse.py                # the plan, the ledger and the runs of Table 5 fit together
+python3 moves/second.py                  # Table 6 and every number of the second benchmark
 python3 -m unittest discover moves       # runs with one thing changed must not pass
 ```
 
@@ -268,7 +289,7 @@ scripts/check-vx                         # section 5
 scripts/compare 1gbit abort abort late 1 # the three virtaxes in turn; ends every machine that runs
 ```
 
-**Table 7.** Pinned versions.
+**Table 8.** Pinned versions.
 
 | | |
 |---|---|
@@ -279,7 +300,7 @@ scripts/compare 1gbit abort abort late 1 # the three virtaxes in turn; ends ever
 
 ## 10. Platforms used
 
-**Table 8.** Where each part ran.
+**Table 9.** Where each part ran.
 
 | Platform | What ran there | Cost |
 |---|---|---|
@@ -291,7 +312,8 @@ scripts/compare 1gbit abort abort late 1 # the three virtaxes in turn; ends ever
 
 - [virtax](https://virtax.dev), which all of this changes, and [its documentation on moves](https://docs.virtax.dev/internals/machines-and-points#move)
 - The site: [Fumadocs](https://www.fumadocs.dev), charts by [ChartGPU](https://github.com/ChartGPU/ChartGPU), the servers drawn with [anatomy](https://github.com/wheresryan22/anatomy), diagrams after [diagram-design](https://github.com/cathrynlavery/diagram-design)
-- [drand](https://drand.love), for the order of the announced benchmark
+- [drand](https://drand.love), for the order of the announced benchmarks
+- [stress-ng](https://github.com/ColinIanKing/stress-ng), which writes and checks memory in the second of them
 - [Noise](https://noiseprotocol.org), through the `snow` library, for the connection in section 5
 
 ## Licence

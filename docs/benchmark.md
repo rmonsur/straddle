@@ -4,6 +4,8 @@ The other runs in [evidence/](../evidence/README.md) were made by us, with our o
 
 It is a comparison that we announced in public and ran ourselves, on our two servers. A result that does not rest on our word needs someone else's: [Run it yourself](#run-it-yourself).
 
+It has one run of each kind, and its moves began late. [A second one](benchmark-2.md) has three, on time.
+
 ## What was fixed before
 
 This part is as it was announced, but for where the trial's runs are. The ledger names [the commit with the rules](https://github.com/rmonsur/straddle/blob/a5848681c3de80f3d28e2cd5a3166895c128fb98/docs/benchmark.md).

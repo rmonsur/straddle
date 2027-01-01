@@ -2,6 +2,8 @@ import raw from './data.json';
 
 export type Role = 'stock' | 'off' | 'on';
 export type Arm = Role | 'none';
+/** `apart` has the database on the other server from the start, and nothing moves. */
+export type Setting = Arm | 'apart';
 
 export interface Run {
   group: string;
@@ -30,9 +32,9 @@ export interface Run {
 export interface Announced {
   name: string;
   slot: string;
-  workload: 'pgbench' | 'writers';
+  workload: 'pgbench' | 'writers' | 'stress';
   rate: string;
-  arm: Arm;
+  arm: Setting;
   outcome: string;
   vx: number | null;
   said: string;
@@ -47,6 +49,18 @@ export interface Announced {
   stall_ms?: number | null;
   hold_ms?: number;
   tail?: number;
+}
+
+/** A run of the second announced benchmark. */
+export interface Repeated extends Announced {
+  block: string;
+  /** What the four programs were held to, in MB/s, or `full`. */
+  load: string;
+  /** Transactions a second from the move on. */
+  rate_since?: number;
+  p99?: number;
+  /** Whether its move was asked for in its second, with no other machine beside it. */
+  comparable: boolean;
 }
 
 interface Span {
@@ -75,6 +89,7 @@ interface Data {
   counts: Record<string, number>;
   runs: Run[];
   bench: Announced[];
+  second: Repeated[];
   speed: Speed[];
   pgbench: Transactions[];
 }
@@ -82,11 +97,12 @@ interface Data {
 /** Written by moves/for_site.py from the evidence, which a test compares again. */
 export const data = raw as unknown as Data;
 
-export const NAMES: Record<Arm, string> = {
+export const NAMES: Record<Setting, string> = {
   stock: 'virtax 0.1.23',
   off: 'our build, late pages off',
   on: 'our build, late pages on',
   none: 'nothing moves',
+  apart: 'nothing moves, client on the other server',
 };
 
 export const runsOf = (group: string): Run[] => data.runs.filter((run) => run.group === group);

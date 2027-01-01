@@ -3,10 +3,10 @@ import { data, NAMES } from '@/lib/runs';
 import type { Announced } from '@/lib/runs';
 import { Table } from './table';
 
-const WORDS = { pgbench: 'pgbench', writers: 'Four programs' };
+const WORDS = { pgbench: 'pgbench', writers: 'Four programs', stress: 'stress-ng' };
 const RATES: Record<string, string> = { '1gbit': '1\u00a0Gbit/s', '2500mbit': '2.5\u00a0Gbit/s' };
 /** The ledger's words for an end, for people. */
-const ENDS: Record<string, string> = {
+export const ENDS: Record<string, string> = {
   COMPLETE_LATE: 'moved, with late pages',
   COMPLETE_ORDINARY: 'moved the ordinary way',
   POLICY_ABORT: 'called off',
@@ -18,9 +18,9 @@ const ENDS: Record<string, string> = {
   NOT_BEGUN: 'never begun',
 };
 const LOST = 'INCOMPLETE';
-const REPOSITORY = 'https://github.com/rmonsur/straddle';
+export const REPOSITORY = 'https://github.com/rmonsur/straddle';
 const FILES = `${REPOSITORY}/blob/entry/evidence/2026-12-31-announced`;
-const LINK = 'underline underline-offset-2';
+export const LINK = 'underline underline-offset-2';
 
 const isLike = (one: Announced, other: Announced): boolean => one.workload === other.workload && one.rate === other.rate && one.arm === other.arm;
 

@@ -13,7 +13,9 @@ from record import LOOKS_TWICE, not_comparable
 from journal import NAMES, events
 
 # These are for whoever reads the record. No verdict follows from them.
-TOLD_ONLY = {"beside", "beside_after", "set", "build", "vx_seconds", "seconds", "came_up_by", "why", "fault_asked", "reboot_asked", "program", "writers"}
+TOLD_ONLY = {"beside", "beside_after", "set", "build", "vx_seconds", "seconds", "came_up_by", "why", "fault_asked", "reboot_asked", "program", "writers",
+             # It decides whether a run's times count: moves/test_second_told.py.
+             "timing"}
 # What a verdict wants of a record, but only from some format on.
 ONLY_NEW = {"format", "cursors", "builds", "revisions", "machine_is", "clocks", "link", "ended"}
 LONG_AGO, FAR_OFF = "2001-01-01T00:00:00.000000Z", "2099-01-01T00:00:00.000000Z"

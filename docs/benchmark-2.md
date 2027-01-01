@@ -1,6 +1,6 @@
 # The second announced benchmark
 
-The [first one](benchmark.md) had one run of each kind, moves that began later than drawn, and builds that came in the same order in every block. This one is made to do better in those three. The rules are written before the order is drawn, and the ledger names the commit that has them.
+The [first one](benchmark.md) had one run of each kind, moves that began later than drawn, and builds that came in the same order in every block. This one is made to do better in those three. The rules are written before the order is drawn, and the ledger names [the commit that has them](https://github.com/rmonsur/straddle/blob/b0e62513c1c8b0180a1cd94cfd1bec09433435a6/docs/benchmark-2.md). [What came out](#what-came-out) was added after the last run.
 
 **It is still our own.** We made the plan, we rent the servers, and we run it. Nobody else watches as it runs. It does not count as an independent run, and its results are kept apart from the first one's, which stay as they are.
 
@@ -73,3 +73,75 @@ Fixed before the draw, and made by `python3 moves/second.py` from the evidence:
 What is against us is told as well: any wrong page, any lost order, and any run in which `on` does worse than `stock` or `off`.
 
 If the time is over before all have run, the rest is written down as not run. The last thing to run is the sweep.
+
+## What came out
+
+Added on 1 January 2027, after the last run. Everything above is as it was before the draw, but for the links at the top. All 44 slots ran, in three sittings, in the order of the plan. The servers were stopped and started again after the 20th and after the 42nd. The tables are what `python3 moves/second.py` prints: first the median, and in brackets each block's.
+
+**Only late pages moved a machine that writes without a pause.** `on` moved all six, `stock` and `off` called off all twelve. That holds for stress-ng as it does for our own programs.
+
+| Workload | Build | Moved | Ends | vx answered, s | Stood still, ms | Last page after, s |
+| --- | --- | --- | --- | --- | --- | --- |
+| writers | stock | 0 of 3 | POLICY_ABORT, POLICY_ABORT, POLICY_ABORT | - | - | - |
+| writers | off | 0 of 3 | POLICY_ABORT, POLICY_ABORT, POLICY_ABORT | - | - | - |
+| writers | on | 3 of 3 | COMPLETE_LATE, COMPLETE_LATE, COMPLETE_LATE | 76.5 (76.5 / 76.6 / 76.3) | 166 (166 / 144 / 166) | 37.1 (37.8 / 37.1 / 36.9) |
+| stress | stock | 0 of 3 | POLICY_ABORT, POLICY_ABORT, POLICY_ABORT | - | - | - |
+| stress | off | 0 of 3 | POLICY_ABORT, POLICY_ABORT, POLICY_ABORT | - | - | - |
+| stress | on | 3 of 3 | COMPLETE_LATE, COMPLETE_LATE, COMPLETE_LATE | 76.0 (75.8 / 76.2 / 76.0) | 149 (153 / 149 / 139) | 37.4 (37.7 / 37.4 / 36.8) |
+| pgbench | stock | 3 of 3 | COMPLETE_ORDINARY, COMPLETE_ORDINARY, COMPLETE_ORDINARY | 43.0 (43.4 / 43.0 / 42.0) | 53 (53 / 59 / 45) | - |
+| pgbench | off | 3 of 3 | COMPLETE_ORDINARY, COMPLETE_ORDINARY, COMPLETE_ORDINARY | 42.5 (43.4 / 42.5 / 41.8) | 59 (59 / 59 / 63) | - |
+| pgbench | on | 3 of 3 | COMPLETE_ORDINARY, COMPLETE_ORDINARY, COMPLETE_ORDINARY | 42.6 (43.4 / 42.6 / 42.0) | 65 (66 / 52 / 65) | - |
+
+**The price is a longer wait.** With `on` a program could not write for up to 0.80 s, and for 0.91 s once in the sweep. Where the move was called off it was up to 0.37 s, and where nothing moved 0.03 s. And until the last page had come, 37 s after the machine ran on the new server, losing either server would have lost it.
+
+| writers | Longest without a write, ms |
+| --- | --- |
+| stock | 350 (342 / 350 / 350) |
+| off | 365 (365 / 342 / 373) |
+| on | 736 (736 / 640 / 802) |
+| none | 27 (25 / 27 / 28) |
+
+**pgbench gains nothing.** It moved the ordinary way in all nine, and late pages were never used. In each block the three builds are within 3 % of one another.
+
+| pgbench | Transactions a second | 99 % within, ms | Speed, % of none | 99 %, % of none | Longest, ms |
+| --- | --- | --- | --- | --- | --- |
+| stock | 1035 (1035 / 1034 / 1151) | 34.7 (35.4 / 34.7 / 33.8) | 92 (92 / 92 / 103) | 95 (93 / 95 / 102) | 741 (716 / 1617 / 741) |
+| off | 1032 (1018 / 1032 / 1175) | 35.7 (36.0 / 35.7 / 33.2) | 92 (91 / 92 / 105) | 97 (94 / 97 / 101) | 607 (661 / 607 / 548) |
+| on | 1029 (1029 / 1022 / 1180) | 36.0 (36.3 / 36.0 / 33.9) | 92 (92 / 91 / 106) | 98 (95 / 98 / 103) | 649 (624 / 649 / 718) |
+| none | 1119 (1122 / 1119 / 1115) | 36.7 (38.1 / 36.7 / 33.0) | 100 (100 / 100 / 100) | 100 (100 / 100 / 100) | 298 (275 / 298 / 322) |
+| apart | 1136 (1135 / 1136 / 1359) | 30.6 (30.6 / 31.0 / 26.0) | 102 (101 / 102 / 122) | 80 (80 / 84 / 79) | 267 (267 / 281 / 239) |
+
+In the first two blocks the runs that moved did about 8 % less than the one that did not, and in the third 3 to 6 % more. There `apart` did 22 % more than `none`, against 1 or 2 % before. So the second server did better by this database in the third block than in the first two. The servers had been stopped and started in between. We do not know whether that is why. Three blocks do not show what a move costs pgbench, only that the builds differ little.
+
+**The sweep.** At 60 and 90 MB/s both builds moved the machine. At 120 and 180 MB/s only late pages did, in 76 to 77 s, and the other build called the move off after 213 to 214 s. That is as we had expected before the draw.
+
+| MB/s | Build | End | vx answered, s | Longest without a write, ms |
+| --- | --- | --- | --- | --- |
+| 60 | off | COMPLETE_ORDINARY | 84.9 | 477 |
+| 60 | on | COMPLETE_ORDINARY | 85.5 | 600 |
+| 90 | off | COMPLETE_ORDINARY | 185.4 | 435 |
+| 90 | on | COMPLETE_LATE | 180.8 | 353 |
+| 120 | off | POLICY_ABORT | 213.5 | 372 |
+| 120 | on | COMPLETE_LATE | 76.5 | 905 |
+| 180 | off | POLICY_ABORT | 213.4 | 372 |
+| 180 | on | COMPLETE_LATE | 76.4 | 731 |
+
+At 90 MB/s `on` ended with late pages too, after 181 s: its rounds had come down to 136 MiB, and it took the last of it late. That saved nothing worth telling over the 185 s of `off`.
+
+**Nothing was lost.** No page was wrong in any run of `writers`, and stress-ng found its memory right in all nine of its own. Over the 15 runs of pgbench 5,107,127 transactions finished, the databases held as many, and every balance added up. All of the other client's 49,209 confirmed orders were there by their numbers.
+
+## Where it did not go as planned
+
+- **One move was late.** `2ef3915928a4`, stress-ng with `stock` in the third block, was asked for 1.4 s after its second. As the rules say, it is kept and counted, and its times are left out. The move was called off after 222.2 s, as in the other two blocks. What held it up was not recorded. All other moves were asked for within 0.03 s.
+- **The blocks are not alike in time.** The first two, but for `writers` in the second, were run in the first sitting, and the rest after the servers had been started again.
+
+One thing we looked at only after we had the results, so take it as a remark: in its six minutes stress-ng took 18.2 to 18.9 million steps with `on` and 13.5 to 14.0 million where the move was called off. virtax slows a machine down to make its rounds close, and with late pages it need not.
+
+## Look for yourself
+
+All is in [evidence/2027-01-01-second/](../evidence/2027-01-01-second/), with the plan, the ledger, and the five runs of the trial under `trial/`. [The table on the site](https://rmonsur.github.io/straddle/docs/second-benchmark/) links each run to its line in the ledger and to its files. Without a server:
+
+```bash
+python3 moves/second.py                                  # all of the tables above
+python3 moves/evidence.py check evidence/2027-01-01-second   # the verdict on each run
+```

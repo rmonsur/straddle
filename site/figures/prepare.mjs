@@ -15,6 +15,7 @@ const PAGES = {
   "docs/moves.md": ["moves", "What happens to each page, and what when something breaks"],
   "docs/straddle.md": ["straddle", "Everything about the machine on two servers, and its limits"],
   "docs/benchmark.md": ["benchmark-rules", "What was fixed before the runs"],
+  "docs/benchmark-2.md": ["benchmark-2-rules", "Three blocks, and what came out of them"],
   "docs/drain-proposal.md": ["drain-proposal", "How virtax itself could know when a server is free"],
   "docs/setup.md": ["setup", "From two empty servers to both of these"],
   "evidence/README.md": ["evidence", "What each run logged, and how to judge it again"],

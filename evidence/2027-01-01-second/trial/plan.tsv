@@ -1,0 +1,6 @@
+slot	block	workload	rate	arm	load	seed	after_s
+trya	0	stress	1gbit	on	full	11	65
+tryb	0	writers	1gbit	on	120	11	65
+tryc	0	pgbench	1gbit	on	full	11	65
+tryd	0	pgbench	1gbit	apart	full	11	65
+trye	0	stress	1gbit	off	full	11	65
