@@ -1,0 +1,119 @@
+#!/usr/bin/env python3
+"""Run Straddle's two-process memory engine locally and replay the recorded Virtax migrations."""
+import argparse
+import contextlib
+import io
+import json
+import os
+from pathlib import Path
+import re
+import secrets
+import select
+import shutil
+import subprocess
+import sys
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "moves"))
+import evidence
+import page
+import second
+import series
+
+
+def engine():
+    """Use the same stress binary and full workload as the two-process integration test."""
+    if not shutil.which("cargo"):
+        sys.exit("Install Rust with rustup to run the engine, or use scripts/try --replay for the recordings.")
+    print("Building the local memory engine with Cargo…", flush=True)
+    built = subprocess.run(["cargo", "build", "--locked", "--bin", "straddle-stress",
+                            "--message-format=json-render-diagnostics"], stdout=subprocess.PIPE, text=True, check=True)
+    artifacts = (json.loads(line) for line in built.stdout.splitlines())
+    binary = next((a["executable"] for a in artifacts if a.get("executable") and a["target"]["name"] == "straddle-stress"), None)
+    if not binary:
+        sys.exit("Cargo returned no straddle-stress executable.")
+    with tempfile.TemporaryDirectory() as scratch:
+        key = Path(scratch) / "session"
+        with open(key, "xb", opener=lambda path, flags: os.open(path, flags, 0o600)) as file:
+            file.write(secrets.token_bytes(32))
+        env = dict(os.environ, STRADDLE_KEY_FILE=str(key))
+        print("\nLIVE  ·  Two processes sharing pages over encrypted loopback TCP (software memory)", flush=True)
+        first = subprocess.Popen([binary, "first", "127.0.0.1:0", "soft"], env=env, stdout=subprocess.PIPE, text=True)
+        try:
+            if not select.select([first.stdout], [], [], 10)[0]:
+                sys.exit("The first process did not announce its port.")
+            address = first.stdout.readline().strip()
+            if not re.fullmatch(r"127\.0\.0\.1:\d+", address):
+                sys.exit("The first process did not open a loopback listener.")
+            peer = subprocess.run([binary, "second", address, "soft"], env=env, timeout=60,
+                                  stdout=subprocess.PIPE, text=True, check=True)
+            first.wait(timeout=10)
+            if first.returncode:
+                sys.exit(f"The first process exited with status {first.returncode}.")
+            for side, output in (("A", first.stdout.read()), ("B", peer.stdout)):
+                line = next((s for s in output.splitlines() if s.startswith("ok: ")), None)
+                if not line:
+                    sys.exit(f"Process {side} did not confirm its counters.")
+                print(f"  {side}   {line[4:]}")
+        finally:
+            if first.poll() is None:
+                first.kill()
+                first.wait()
+            first.stdout.close()
+
+
+def replay():
+    print("\nREPLAY  ·  Checking the published Virtax evidence and its file digests…", flush=True)
+    output = io.StringIO()
+    with contextlib.redirect_stdout(output):
+        failed = evidence.check(evidence.ROOT)
+    if failed:
+        sys.exit(f"{output.getvalue().splitlines()[-1]}\nEvidence check failed. Run python3 moves/evidence.py check for details.")
+    print("  " + output.getvalue().splitlines()[-1])
+    recorded = page.numbers()
+    counts = recorded["counts"]
+    print(f"  Archived verdicts include {counts.get('FAIL', 0)} failures and {counts.get('EXPECTED_ABORT', 0)} expected aborts.")
+    trial = next(r for r in recorded["runs"] if r["name"] == "drain-1230-133646-1gbit-reboot")
+    if trial["verdict"] != "PASS":
+        sys.exit("The shutdown recording did not pass.")
+    print("\n  Can the source turn off yet?   ·   30 Dec, recording 133646")
+    print("      0.00 s   Virtax reports drained. The guest still needs the source.")
+    for key, event in (("asked", "Reboot requested"), ("wait", "Shutdown waits for pages"),
+                       ("after_drain", "Guest no longer needs the source"), ("down", "Source down"), ("up", "Source back")):
+        print(f"  {trial[key]:+8.2f} s   {event}")
+    print(f"  Host boot {trial['boot'][0]} → {trial['boot'][1]}   ·   Guest {trial['guest'][0]} unchanged")
+    rows = second.read(series.SECOND)
+    print(f"\n  1 Jan   ·   {len(rows)} recorded slots at 1 Gbit/s   ·   Completed moves in the three full-load blocks")
+    print("  Workload       Stock    Off     On     Command times with late pages enabled")
+    for w in ("writers", "stress", "pgbench"):
+        cells = []
+        for arm in second.ARMS:
+            group = second.of(rows, w, arm)
+            if len(group) != 3:
+                sys.exit(f"Incomplete comparison for {w} / {arm}")
+            cells.append(f"{sum(r['outcome'] in second.MOVED for r in group)}/{len(group)}")
+        enabled = second.of(rows, w, "on")
+        times = ", ".join(f"{r['vx']:.1f}" if r["comparable"] and r["outcome"] in second.MOVED else "—" for r in enabled)
+        print(f"  {('stress-ng' if w == 'stress' else w):<15}{cells[0]:<9}{cells[1]:<8}{cells[2]:<7}{times} s")
+    print("  pgbench used ordinary migration. One late stock request counts for outcome only.")
+    print("  During post-copy, losing either host before the last page can lose the VM.")
+    print("\n  See docs/replay.html for the earlier runs and docs/benchmark-2.md for every comparison.")
+    print("  For a real VM move on a prepared cluster, see docs/setup.md, section 6.")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--replay", action="store_true", help="only verify the recordings (Python 3.9+, no Rust or sockets)")
+    args = parser.parse_args()
+    os.chdir(ROOT)
+    if not args.replay:
+        engine()
+    replay()
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (OSError, ValueError, subprocess.SubprocessError) as error:
+        sys.exit(f"Straddle stopped: {error}")

@@ -69,6 +69,17 @@ class Orders(unittest.TestCase):
         self.assertEqual((found.wrong, found.unshown), ([], []))
         self.assertTrue(self.check(settled=orders(4, end=""), after=orders(4)).unshown)
 
+    def test_display_uses_the_same_receipts_as_the_verdict(self):
+        after = orders(4).replace("4 9\nTime: 1.0", "4 9\nTime: 8.5") + "5 9"
+        self.assertEqual(self.check(after=after).measurements,
+                         {"confirmed": 4, "new": 2, "exported": 5, "p99": 8.5, "max_ms": 8.5})
+        self.assertTrue(self.check(after=after.replace("3 9", "8 9")).wrong)
+
+    def test_order_and_time_boundaries_survive_terminal_line_endings(self):
+        text = "1 9\r\nTime: 2.5 ms\r\n2 9\rTime: 9 ms\n3 9 extra\n"
+        self.assertEqual(workload.orders_of(text), [(1, "9"), (2, "9")])
+        self.assertEqual(workload.answers(text), [2.5, 9.0])
+
     def test_a_missing_order_or_another_connection_is_wrong(self):
         self.assertIn("1 confirmed orders are not in the database", self.check(kept="1\n2\n4\nsession 9 1.5").wrong)
         self.assertTrue(self.check(kept="1\n2\n3\n4\nsession 9 7.5").wrong)

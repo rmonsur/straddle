@@ -6,10 +6,8 @@ It exits with 0 for PASS and for EXPECTED_ABORT, 1 for FAIL, 3 for INCOMPLETE.
 import gzip
 import json
 import sys
-from dataclasses import replace
 from pathlib import Path
 
-import rates
 import stress
 import verdict
 import transactions
@@ -106,10 +104,7 @@ def check(record, log):
         return workload.Found([*bench.wrong, *orders.wrong], [*bench.unshown, *orders.unshown], [*bench.lines, *orders.lines])
     if record.get("program") == "stress":
         return stress.check(reads[0], reads[2])
-    writers = record.get("writers", WRITERS)
-    found = workload.check_writers(*reads, writers)
-    before, _, after = map(workload.said, reads)
-    return replace(found, lines=[*found.lines, *rates.tell(before, after, writers)])
+    return workload.check_writers(*reads, record.get("writers", WRITERS))
 
 
 def record_of(log):
@@ -124,17 +119,24 @@ def report(log):
     record = record_of(log)
     if not isinstance(record, dict) or not record.get("machine"):
         return [], verdict.Verdict(verdict.INCOMPLETE, ("the record of the attempt",))
-    source, target = (events(text(log, side), record["machine"]) for side in ("source", "target"))
-    found = check(record, log)
-    is_open = record.get("expected") == verdict.OPEN
-    if is_open:
-        record = {**record, "expected": verdict.ended_as(record, source, target)}
-    lines = [*([f"how it was to end was left open: it ended as {record['expected']}"] if is_open else []),
-             *tell_rounds(source), *tell_pages(target), *tell_fault(record), *tell_drain(record, source), *found.lines,
+    source, target, found, result = inspect_run(log, record)
+    intro = []
+    if record.get("expected") == verdict.OPEN:
+        intro.append(f"how it was to end was left open: it ended as {verdict.ended_as(record, source, target)}")
+    lines = [*intro, *tell_rounds(source), *tell_pages(target), *tell_fault(record), *tell_drain(record, source), *found.lines,
              *tell_clocks(record, source, target),
              *(f"NOT COMPARABLE in time: {why}" for why in not_comparable(record)),
              *(f"an older record, which does not hold {what}" for what in older(record))]
-    return lines, verdict.judge(record, source, target, found, text(log, "hook"))
+    return lines, result
+
+
+def inspect_run(log, record):
+    """Keep the observations used for the verdict so the replay can use them too."""
+    source, target = (events(text(log, side), record["machine"]) for side in ("source", "target"))
+    found = check(record, log)
+    if record.get("expected") == verdict.OPEN:
+        record = {**record, "expected": verdict.ended_as(record, source, target)}
+    return source, target, found, verdict.judge(record, source, target, found, text(log, "hook"))
 
 
 def show(lines, result):

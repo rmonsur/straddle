@@ -120,7 +120,7 @@ These describe four runs. With one of each kind they show neither that a move ma
 | pgbench's numbers, from its own log of 2,243,174 lines | `python3 moves/pgbench_log.py check` |
 | That no file changed | `shasum -c EVIDENCE.sha256` |
 
-pgbench's log has a line for each transaction. The summary counts from when its client began. We had read that during the run and not kept it. `START.tsv` has a start for each run from which every number of the summary comes out again.
+pgbench's log has a line for each transaction. The summary counts from when its client began. We read that time during the run and did not save it. For each run, `START.tsv` contains a fitted offset that reproduces the rounded summary. This checks that the numbers are consistent. The exact original client start and migration request times remain unknown.
 
 All of it is in [evidence/2026-12-31-announced/](../evidence/2026-12-31-announced/), with the ledger.
 

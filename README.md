@@ -8,13 +8,19 @@
 - **Site for judges:** [rmonsur.github.io/straddle](https://rmonsur.github.io/straddle/)
 - **Video:** [2 min 40 s](docs/straddle.mp4)
 
-<table>
-<tr>
-<td width="33%"><h3>Called off → done in 84 s</h3>A machine that rewrites 4 GiB without a pause, moved over 1 Gbit/s, three of three times. virtax 0.1.23 gives up after 220 s</td>
-<td width="33%"><h3>0.15 s</h3>How long the machine stands still. Its last page follows 37 s later, and until then it needs both servers</td>
-<td width="33%"><h3>253,128 / 253,128</h3>Confirmed orders still in a Postgres that moved to the other server and back</td>
-</tr>
-</table>
+**Can you switch off a drained server?** In [one recorded drain](https://rmonsur.github.io/straddle/), the answer was **no for another 32 seconds**. The guest was already running elsewhere. Its last pages were still on the old worker. Straddle made an orderly reboot wait.
+
+### Try it locally
+
+```sh
+./scripts/try
+```
+
+From a checkout on Linux or macOS with Python 3.9+ and Rust via rustup. Two live processes share pages over loopback and check 120,000 increments and 2,000 messages. The command then verifies the recorded Virtax runs and prints the shutdown timeline and benchmark comparison. Cargo may download dependencies on the first run. No cloud account, root or KVM required.
+
+For the recordings alone, run `./scripts/try --replay` with Python. For a **live VM migration** on a [prepared two-worker cluster](docs/setup.md), run `scripts/check-move 1gbit`. This changes network shaping on the test workers.
+
+**[The 1 January benchmark](docs/benchmark-2.md)** · At 1 Gbit/s, all six sustained-write moves finished with late pages enabled. Stock and feature-off aborted all twelve. All nine pgbench moves finished by ordinary migration.
 
 ![A terminal: virtax calls server two drained while pages still come from it. The server is told to start again, waits for the last page, goes down and comes back. The machine kept running on server one, and no page is wrong.](docs/excerpt.gif)
 
@@ -22,7 +28,11 @@
 
 ## Abstract
 
-virtax moves a running machine by copying its memory while it runs, and calls the move off when the machine writes faster than the network carries. The server under such a machine cannot be emptied: with one on it, `vx node drain` had not ended after 2 h 18 min and 37 moves. We change virtax 0.1.23 so that the machine runs on the new server before all of its memory is there. The pages it touches come first and the rest right after. The same machine then moves in 84 s, stands still for 0.15 s, and its server is drained in 93 to 96 s, four of four times. No page was wrong and no confirmed order was lost, also when the network was cut and either worker was started again on the way. The price is that until the last page has come, 28 to 49 s in our runs, losing either server loses the machine; a normal shutdown waits for that page, a cut in the power does not. A second part, an experiment, runs one Linux guest on two servers at once, with a processor and half of the memory on each. In a second benchmark, by rules and an order that were public first, only late pages moved a machine under stress-ng, a memory test that is not ours: three of three times, where virtax 0.1.23 called the move off three of three. All runs are our own, on two rented servers, and what they logged can be judged again without a server.
+Virtax 0.1.23 copies memory while a VM runs. When the guest rewrites pages too quickly for the network, repeated copies can leave the worker unable to drain. One stock drain was still trying after 138 minutes and 37 aborted moves.
+
+Straddle adds opt-in post-copy migration. The guest resumes at the destination and fetches the pages it touches first. In the 30 December writer tests the command returned in 84 seconds, the VM paused for about 150 ms and the last page arrived about 37 seconds after resumption. All four drains finished. In a separate PostgreSQL round trip we found all 253,128 confirmed orders.
+
+**The cost is a period of dependence on both hosts.** Losing either host before the last page arrives can lose the VM. An orderly shutdown waits for those pages. We also tested a separate experiment that runs one Linux guest with a vCPU on each of two workers. We ran the tests ourselves on two rented servers.
 
 ## Contents
 
@@ -215,10 +225,10 @@ That benchmark had one run of each kind, and moves that began late. So we made [
 | stress-ng | called off, 3 of 3 | called off, 3 of 3 | **moved, 3 of 3: 75.8, 76.2, 76.0 s** |
 | pgbench | moved, 3 of 3: 43.4, 43.0, 42.0 s | moved, 3 of 3: 43.4, 42.5, 41.8 s | moved, 3 of 3: 43.4, 42.6, 42.0 s |
 
-- **Nothing was lost:** no wrong page, and all of 5,107,127 transactions and 49,209 numbered orders were there.
+- **Integrity checks.** No writer or stress-ng check reported corruption. Across 15 pgbench runs, 5,107,127 client completions matched the total history row count, with zero reported balance discrepancies. All 49,209 separately confirmed order IDs appeared in their exports.
 - **The price:** with late pages a program could not write for up to 0.80 s, and for 0.91 s once in the sweep, against 0.37 s where the move was called off. The machine needed both servers for 37 s.
-- **No gain for pgbench.** It never needed late pages, and in each block the three builds were within 3 % of one another.
-- **Where it begins to matter:** with our programs held to 60 and 90 MB/s, both builds moved the machine, and late pages saved next to nothing. At 120 and 180 MB/s only late pages moved it. The network carries about 118 MB/s. This is one run for each speed.
+- **pgbench took the ordinary path** in all nine moves. Within each block, the three builds were within 3% of each other in throughput. These runs cannot establish zero overhead.
+- **Write-rate sweep.** Both builds moved the VM at 60 and 90 MB/s. At 90 MB/s the enabled build still fetched pages after resuming. Only the enabled build finished at 120 and 180 MB/s. These are single observations at each setting on a link carrying about 118 MB/s.
 
 One move, stress-ng with virtax 0.1.23, was asked for 1.4 s late. It is counted, and its times are left out of the medians. [Every run, with its line in the ledger](https://rmonsur.github.io/straddle/docs/second-benchmark/).
 
@@ -267,6 +277,16 @@ Neither idea is new in itself. QEMU can finish a move this way, where it is call
 - The machine on two servers has two processors, at most 3 GiB of memory and no network, and cannot be paused, moved or saved.
 
 ## 9. Reproducibility
+
+**Run the tests** from the checkout. The Python runner discovers every test module, keeps its fixtures together and checks the total run count. Use `-v` for individual results or `-j 2` to limit Python workers.
+
+```sh
+./scripts/test --python   # Python tests only
+./scripts/test            # Rust and Python suites concurrently
+./scripts/test --full     # also replay evidence, verify pgbench logs and rehearse the ledger locally
+```
+
+The full run needs Git, Rust and Python. The separate Linux kernel checks still run with `scripts/test-linux` in Docker. CI also runs formatting and lint checks.
 
 **Judge our recordings again.** It needs Python 3.9, and no server or network:
 

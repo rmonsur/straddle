@@ -3,9 +3,9 @@ import type { ReactElement } from 'react';
 import { ServerStage } from '@/components/server-stage';
 
 const FACTS = [
-  { number: '84 s', what: 'and the busy machine runs on the new server. virtax 0.1.23 calls the move off after 220 s.' },
-  { number: '0.15 s', what: 'is how long it stands still for the switch.' },
-  { number: '253,128', what: 'confirmed orders in a Postgres that moved there and back. None is missing.' },
+  { number: '6 of 6', what: 'moves finished with late pages. Stock virtax and the same fork with late pages off each aborted all six.' },
+  { number: '76–77 s', what: 'until the move command returned. The longest gap between writes in our full-load writer runs was 0.80 s.' },
+  { number: '37–38 s', what: 'from guest resumption until the last page arrived. Both hosts had to stay up during that window.' },
 ];
 
 export default function Page(): ReactElement {
@@ -13,10 +13,18 @@ export default function Page(): ReactElement {
     <main id="main" className="mx-auto w-full max-w-6xl px-4 pb-20 pt-10 md:pt-14">
       <h1 className="max-w-3xl text-balance text-4xl font-semibold tracking-tight md:text-5xl">Can I turn this server off yet?</h1>
       <p className="mt-4 max-w-2xl text-pretty text-lg text-fd-muted-foreground">
-        virtax can say “drained” while a running machine still needs memory on that server. Straddle finishes a move that virtax calls off, shows what is still owed, and holds up a normal shutdown until the last page has gone. Lose either server before that, and the machine is lost.
+        Virtax can report a worker “drained” while a guest on another host still needs its memory. Straddle lets a busy VM finish migrating and makes an orderly shutdown wait for the last page. Losing either host before then can lose the VM.
+      </p>
+      <p className="mt-3 flex flex-wrap gap-x-5 gap-y-2 text-sm font-medium">
+        <Link className="underline underline-offset-4" href="/docs/check-it#try-straddle-locally">Try it locally</Link>
+        <Link className="underline underline-offset-4" href="/docs/second-benchmark">Inspect all 44 benchmark runs</Link>
       </p>
       <ServerStage />
-      <dl className="mt-10 grid gap-x-10 gap-y-6 border-t pt-8 md:grid-cols-[1fr_1fr_1.2fr]">
+      <h2 className="mt-10 border-t pt-8 text-xl font-semibold">Full memory load at 1 Gbit/s</h2>
+      <p className="mt-2 text-sm text-fd-muted-foreground">
+        On 1 January we ran our own writers and stress-ng three times each per build, using virtax 0.1.23.
+      </p>
+      <dl className="mt-6 grid gap-x-10 gap-y-6 md:grid-cols-[1fr_1fr_1.2fr]">
         {FACTS.map(({ number, what }) => (
           <div key={number}>
             <dt className="text-3xl font-semibold tabular-nums tracking-tight">{number}</dt>

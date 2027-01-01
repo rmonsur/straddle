@@ -101,7 +101,7 @@ Added on 1 January 2027, after the last run. Everything above is as it was befor
 | on | 736 (736 / 640 / 802) |
 | none | 27 (25 / 27 / 28) |
 
-**pgbench gains nothing.** It moved the ordinary way in all nine, and late pages were never used. In each block the three builds are within 3 % of one another.
+**All nine pgbench moves used ordinary migration.** Within each block the three builds were within 3% of one another in throughput. With three observations per build we cannot establish equivalence.
 
 | pgbench | Transactions a second | 99 % within, ms | Speed, % of none | 99 %, % of none | Longest, ms |
 | --- | --- | --- | --- | --- | --- |
@@ -126,9 +126,9 @@ In the first two blocks the runs that moved did about 8 % less than the one that
 | 180 | off | POLICY_ABORT | 213.4 | 372 |
 | 180 | on | COMPLETE_LATE | 76.4 | 731 |
 
-At 90 MB/s `on` ended with late pages too, after 181 s: its rounds had come down to 136 MiB, and it took the last of it late. That saved nothing worth telling over the 185 s of `off`.
+At 90 MB/s `on` ended with late pages too. The last copy round left 136 MiB dirty. By the switch the destination needed 141 MiB, which arrived within 1.3 s of resuming. The command took 181 s with late pages enabled and 185 s with them off. We ran each case once.
 
-**Nothing was lost.** No page was wrong in any run of `writers`, and stress-ng found its memory right in all nine of its own. Over the 15 runs of pgbench 5,107,127 transactions finished, the databases held as many, and every balance added up. All of the other client's 49,209 confirmed orders were there by their numbers.
+**Integrity checks.** The writers reported no incorrect pages. All four stress-ng workers passed verification in each of nine runs. Over the 15 runs of pgbench 5,107,127 transactions finished, the databases held as many, and every balance added up. All of the other client's 49,209 confirmed orders were there by their numbers.
 
 ## Where it did not go as planned
 
@@ -145,3 +145,5 @@ All is in [evidence/2027-01-01-second/](../evidence/2027-01-01-second/), with th
 python3 moves/second.py                                  # all of the tables above
 python3 moves/evidence.py check evidence/2027-01-01-second   # the verdict on each run
 ```
+
+pgbench's own logs of these runs, with a line for each transaction, are not published. What is published of them is the count for each second, the summaries and what the database held. So their 99 % and longest times cannot be worked out again from here, as those of the [first announced benchmark](benchmark.md) can.

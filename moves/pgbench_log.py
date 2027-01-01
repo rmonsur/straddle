@@ -9,9 +9,9 @@ gap, as many in all as the database held, and the same counts for each second
 and the same summary as the run has in the evidence.
 
 The summary counts from when the client began, which was read during the run and
-not kept. `pack` finds it again: START.tsv has, for each run, how long before
-the first transaction it must have been for every number of the summary to come
-out as it did.
+not kept. `pack` fits it: START.tsv has, for each run, a time before the first
+transaction with which every number of the summary comes out as it did. Others
+close to it do the same, so it is not the start itself.
 """
 import hashlib
 import json

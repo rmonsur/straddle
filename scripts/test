@@ -1,0 +1,89 @@
+#!/usr/bin/env python3
+"""Run the Rust and Python suites. --python runs just the Python suite.
+--full also checks the recordings, transaction logs and local Git rehearsal.
+The two Linux kernel tests still run in their own CI job (scripts/test-linux).
+"""
+import argparse
+import io
+import os
+from concurrent.futures import ProcessPoolExecutor
+from contextlib import ExitStack
+from pathlib import Path
+import subprocess
+import sys
+from tempfile import TemporaryFile
+import time
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def run_module(suite):
+    # Keep module and class fixtures together, including all subtests.
+    stream = io.StringIO()
+    result = unittest.TextTestRunner(stream=stream, verbosity=2).run(suite)
+    return result.testsRun, result.wasSuccessful(), stream.getvalue()
+
+
+def python_suite(jobs, verbose):
+    loader = unittest.TestLoader()
+    suite = loader.discover("moves")
+    expected = suite.countTestCases()
+    if loader.errors or not expected:
+        sys.exit("\n".join(loader.errors) or "No Python tests found")
+    seen, ok = 0, True
+    start = time.monotonic()
+    with ProcessPoolExecutor(max_workers=jobs) as pool:
+        for count, passed, output in pool.map(run_module, suite):
+            seen += count
+            if verbose or not passed:
+                print(output, flush=True)
+            ok &= passed
+    print(f"Python: {seen}/{expected} tests run in {time.monotonic() - start:.2f}s, "
+          f"{jobs} workers, {'OK' if ok and seen == expected else 'FAILED'}", flush=True)
+    return ok and seen == expected
+
+
+def main():
+    os.chdir(ROOT)
+    parser = argparse.ArgumentParser(description=__doc__)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--python", action="store_true", help="only run the Python suite")
+    mode.add_argument("--full", action="store_true", help="include the offline verification commands")
+    parser.add_argument("-j", type=int, default=min(6, os.cpu_count() or 1), help="Python workers")
+    parser.add_argument("-v", action="store_true", help="list all Python tests")
+    args = parser.parse_args()
+    if args.j < 1:
+        parser.error("-j must be positive")
+    tasks = [] if args.python else [["cargo", "test", "--locked"]]
+    if args.full:
+        tasks.extend([[sys.executable, "-B", *cmd] for cmd in [
+            ["moves/evidence.py", "check"], ["moves/pgbench_log.py", "check"],
+            ["bench/rehearse.py"], ["evidence/2026-12-28/replay.py"]]])
+    started = time.monotonic()
+    # Buffer independent commands separately so that failures are readable.
+    with ExitStack() as stack:
+        children = []
+        try:
+            for cmd in tasks:
+                log = stack.enter_context(TemporaryFile())
+                children.append((cmd, log, subprocess.Popen(cmd, stdout=log, stderr=subprocess.STDOUT)))
+            success = python_suite(args.j, args.v)
+            for cmd, log, process in children:
+                passed = process.wait() == 0
+                success &= passed
+                print(f"{'OK' if passed else 'FAILED'}  {' '.join(cmd)}")
+                if args.v or not passed:
+                    log.seek(0)
+                    print(log.read().decode(errors="replace"))
+        finally:
+            for _, _, process in children:
+                if process.poll() is None:
+                    process.terminate()
+                    process.wait()
+    print(f"Total {time.monotonic() - started:.2f}s")
+    return 0 if success else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -3,6 +3,18 @@ title: Check it yourself
 description: From one minute without a server to an hour with two
 ---
 
+## Try Straddle locally
+
+On Linux or macOS with Python 3.9+ and Rust via rustup, run this from a directory without a Straddle checkout.
+
+```bash
+git clone --depth 1 https://github.com/rmonsur/straddle.git && cd straddle && ./scripts/try
+```
+
+Already in the checkout? Run `./scripts/try`. Two live processes use the memory engine over loopback. Then the command verifies the archived results and shows when the source could shut down. No cloud credentials are needed. Cargo may download dependencies on the first run.
+
+Use `./scripts/try --replay` for Python alone. The local run uses software memory. A live Virtax migration needs two prepared workers.
+
 ## Judge our recordings again
 
 ```bash

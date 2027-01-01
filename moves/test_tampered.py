@@ -42,8 +42,13 @@ def one_of_each():
             log = index.parent / line.split("\t")[0]
             record = as_judged(log)
             kind = (record["expected"], (record.get("fault") or {}).get("kind"), "drain" in record, "reboot" in record, record["program"], record.get("format", 1))
-            if kind not in kinds and report.report(log)[1].exit == 0:
-                kinds[kind] = log
+            if kind not in kinds:
+                # Exercise the full verdict first and keep its workload observations.
+                # Only the records and journals change in the subtests below.
+                _, _, found, result = report.inspect_run(log, record)
+                if result.exit == 0:
+                    texts = {side: report.text(log, side) for side in (*evidence.JOURNALS, "hook")}
+                    kinds[kind] = (log, record, texts, found)
     return list(kinds.values())
 
 
@@ -66,11 +71,7 @@ def without(record, path):
 class Tampered(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.runs = []
-        for log in one_of_each():
-            record = as_judged(log)
-            texts = {side: report.text(log, side) for side in (*evidence.JOURNALS, "hook")}
-            cls.runs.append((log, record, texts, report.check(record, log)))
+        cls.runs = one_of_each()
 
     def judged(self, record, texts, found):
         source, target = (parsed(texts[side], record.get("machine") or "none") for side in evidence.JOURNALS)

@@ -34,21 +34,41 @@ def rate_in(spells, start):
     return wrote / WINDOW
 
 
-def windows(samples, writers, since):
-    """The rate in every window that all writers' words cover."""
+def windows(samples, writers, since, *, last_only=False):
+    """The rate in every window that all writers' words cover.
+
+    For a full series, integrate each writer once at whole-second boundaries.
+    Subtracting two boundary totals gives the bytes in a window, including
+    partial samples at either end. Keep rate_in as the single-window operation.
+    """
     spells = spells_of(samples, writers)
     if not all(spells):
         return []
     first = max(math.ceil(since), math.ceil(max(own[0][0] for own in spells)))
     last = math.floor(min(own[-1][1] for own in spells)) - WINDOW
-    return [rate_in(spells, start) for start in range(first, last + 1)]
+    if last < first:
+        return []
+    if last_only:
+        return [rate_in(spells, last)]
+    totals = [0.0] * (last - first + WINDOW + 1)
+    for own in spells:
+        at, carried = 0, 0.0
+        for i, second in enumerate(range(first, last + WINDOW + 1)):
+            while own[at][1] < second:
+                began, ended, rate = own[at]
+                carried += (ended - began) * rate
+                at += 1
+            began, _, rate = own[at]
+            totals[i] += carried + (second - began) * rate
+    return [(end - start) / WINDOW for start, end in zip(totals, totals[WINDOW:])]
 
 
 def tell(before, after, writers):
     """The undisturbed rate, the slowest, and the last."""
     if not before or not after:
         return []
-    earlier, since = windows(before, writers, 0), windows(after, writers, max(float(match["at"]) for match in before))
+    earlier = windows(before, writers, 0, last_only=True)
+    since = windows(after, writers, max(float(match["at"]) for match in before))
     if not earlier or not since:
         return []
     return [f"  all writers together: {earlier[-1]:.0f} MB/s in the {WINDOW} s before, {min(since):.0f} in the slowest {WINDOW} s since, {since[-1]:.0f} in the last"]

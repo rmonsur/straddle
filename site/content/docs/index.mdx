@@ -24,14 +24,13 @@ Straddle changes virtax 0.1.23 in two ways:
 [Results](/docs/results): the same machine moved nine times with three virtaxes, drained four times, and broken on purpose. Then [the second benchmark](/docs/second-benchmark): three blocks by rules that were public first, and a memory test that is not ours.
 </Step>
 <Step>
-### Judge a run again, without our servers
+### Try the engine and verify the recordings
 
 ```bash
-git clone https://github.com/rmonsur/straddle && cd straddle
-python3 moves/evidence.py check
+git clone --depth 1 https://github.com/rmonsur/straddle.git && cd straddle && ./scripts/try
 ```
 
-It needs Python 3.9 and nothing else, and reads what the servers logged. [More ways to check](/docs/check-it).
+On Linux or macOS with Python 3.9+ and Rust via rustup, two local processes exchange pages and check their writes. The command then verifies the recorded Virtax migrations. For Python alone, run `./scripts/try --replay` from the checkout. [Run a real VM move or inspect each check](/docs/check-it).
 </Step>
 <Step>
 ### Read the code that matters

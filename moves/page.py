@@ -16,8 +16,7 @@ import evidence
 import report
 import series
 import verdict
-import workload
-from journal import events, named, seconds_between
+from journal import named, seconds_between
 
 HERE = Path(__file__).resolve().parent
 TEMPLATE, PAGE, NUMBERS = HERE / "replay.html", HERE.parent / "docs" / "replay.html", "/* the numbers */"
@@ -40,26 +39,10 @@ def of_drain(record, source):
             **({"boot": [reboot["boot_before"][:8], reboot["boot_after"][:8]]} if reboot else {})}
 
 
-def of_orders(log):
-    before, after, kept = (report.text(log, kind) for kind in ("before", "after", "kept"))
-    # The last line of a reading may be half written.
-    before, after = (text.rpartition("\n")[0] for text in (before, after))
-    took = sorted(workload.answers(after)[len(workload.answers(before)):])
-    confirmed = len(workload.orders_of(after))
-    return {"confirmed": confirmed, "new": confirmed - len(workload.orders_of(before)), "p99": round(took[-(-len(took) * 99 // 100) - 1], 3), "max_ms": took[-1],
-            "exported": len({line for line in kept.splitlines() if line.isdigit()})}
-
-
-def of_writers(log):
-    before, after = (workload.said(report.text(log, kind)) for kind in ("before", "after"))
-    told = max(float(match["at"]) for match in before)
-    return {"gap_ms": max(int(match["longest"]) for match in after if float(match["at"]) > told), "guest": [after[0]["boot"][:8], after[0]["run"]]}
-
-
 def run(group, log):
     """What the page says of one run."""
-    record, result = report.record_of(log), report.report(log)[1]
-    source, target = (events(report.text(log, side), record["machine"]) for side in evidence.JOURNALS)
+    record = report.record_of(log)
+    source, target, found, result = report.inspect_run(log, record)
     said = {"group": group, "name": log.name, "role": role(record), "verdict": result.status, "vm": record["machine"], "mode": record["expected"],
             "series_set": record["set"], "vx": record.get("vx_seconds")}
     for event in named("switch", source):
@@ -70,7 +53,7 @@ def run(group, log):
     if record.get("fault"):
         said.update(fault=record["fault"]["kind"], observed=record["fault"].get("dropped") or record["fault"].get("process"))
     said.update(of_drain(record, source) if "drain" in record else {})
-    return {**said, **(of_orders(log) if record["program"] == "orders" else of_writers(log))}
+    return {**said, **found.measurements}
 
 
 def logs(directory):
