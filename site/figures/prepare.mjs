@@ -18,7 +18,7 @@ const PAGES = {
   "docs/benchmark.md": ["benchmark-rules", "What was fixed before the runs"],
   "docs/benchmark-2.md": ["benchmark-2-rules", "Three blocks, and what came out of them"],
   "docs/efficiency.md": ["efficiency", "How long the source was needed, and what crossed the network"],
-  "docs/drain-proposal.md": ["drain-proposal", "How virtax itself could know when a server is free"],
+  "docs/drain-proposal.md": ["drain-proposal", "virtax itself knows when a server is free, on a separate branch"],
   "docs/setup.md": ["setup", "From two empty servers to both of these"],
   "evidence/README.md": ["evidence", "What each run logged, and how to judge it again"],
 };

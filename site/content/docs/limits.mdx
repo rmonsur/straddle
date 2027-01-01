@@ -7,8 +7,8 @@ description: What it cannot do, and what we have not shown
 
 - **Losing either server before the last page arrives can lose the machine.** The wait depends on how much memory remains and how fast it can travel. In the six full-load writer and stress-ng moves on 1 January, the last page arrived 37 to 38 seconds after the guest resumed.
 - **A cut in the power does not wait.** Only a normal shutdown waits for the last page.
-- **virtax still says “drained” too early.** The proper place to mend that is its control node. We have [written down how](/docs/reference/drain-proposal), and not built it.
-- **One short moment is not covered.** A worker that is killed just after the cluster agreed the switch, and before it wrote down that it owes pages, forgets them, and the machine is lost. We have not seen it.
+- **In the build we measured, virtax still says “drained” too early.** And a worker that is killed just after the cluster agreed the switch, before it wrote down that it owes pages, forgets them, and the machine is lost. We have not seen that.
+- **[A separate branch](/docs/reference/drain-proposal) closes both,** in virtax's control node. In ten of ten live drains it did so, three of them with the old worker killed at the worst moment and three with the old server cut off as soon as it was called drained. It is younger and ran far less, and its cluster cannot go back to a released virtax.
 - **A machine that writes its disk faster than the network carries** is still called off, and runs on where it was.
 
 ## One machine on two servers

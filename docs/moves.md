@@ -28,7 +28,7 @@ The module lays a page only if it is still late, so a page that comes twice neve
 - **Either worker is started again:** the machine runs on. Both workers keep a note of the unfinished move, and go on with it.
 - **Either server is lost before the last page came:** the machine is lost, since its memory is on both. This is the price of moving this way, and why it is used only where a move would otherwise not happen. A capture, a hibernation and another move of the machine wait until all of its memory is there.
 - **The pages are lost for good:** the machine cannot go on, but it can be stopped as any other, and started again from its disk. An old server that was started again answers that it no longer has the pages.
-- **The old worker dies in one short moment:** it writes down that it owes pages just after the cluster has agreed the switch. A worker killed between the two forgets it, and the machine is lost. We have not seen it, but nothing rules it out. [The proposal](drain-proposal.md) closes it.
+- **The old worker dies in one short moment:** it writes down that it owes pages just after the cluster has agreed the switch. A worker killed between the two forgets it, and the machine is lost. We have not seen it, but nothing rules it out. [A separate branch](drain-proposal.md) closes it.
 
 ## Taking a server out of service
 
@@ -48,7 +48,7 @@ So a server that is shut down or started again in the normal way now waits until
 - It does not help when the power is cut, or the server is switched off by force. Wait for `every page of the moved machine is here` in the log of the other server's worker first.
 - `scripts/cluster ours` puts the file in place. virtax's own installer does not.
 
-The proper place for this is virtax's control node, which would call the server drained only once the last page has gone. That changes the rules that all nodes of a cluster agree on, and a cluster with new rules cannot go back to a released virtax. We have not built it, but have [written down how it could be done](drain-proposal.md).
+The proper place for this is virtax's control node, which would call the server drained only once the last page has gone. That changes the rules that all nodes of a cluster agree on, and a cluster with new rules cannot go back to a released virtax. We built that [on a branch of its own](drain-proposal.md), which is not the build measured here.
 
 ## Try it
 

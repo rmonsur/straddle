@@ -4,11 +4,13 @@
 
 - **Base:** [virtax](https://virtax.dev) 0.1.23 @ `5e2917f34`
 - **Changed virtax:** [rmonsur/virtax-straddle](https://github.com/rmonsur/virtax-straddle), branch `entry`; measured build @ `3c516ffc9`
-- **Evidence:** [evidence/](evidence/README.md), 124 recorded runs, sealed by `EVIDENCE.sha256`
+- **Evidence:** [evidence/](evidence/README.md), 135 recorded runs, sealed by `EVIDENCE.sha256`
 - **Site for judges:** [rmonsur.github.io/straddle](https://rmonsur.github.io/straddle/)
 - **Video:** [2 min 40 s](docs/straddle.mp4)
 
 **Can you switch off a drained server?** In [one recorded drain](https://rmonsur.github.io/straddle/), the answer was **no for another 32 seconds**. The guest was already running elsewhere. Its last pages were still on the old worker. Straddle made an orderly reboot wait.
+
+On 2 January we went further, [on a separate branch](docs/drain-proposal.md): **virtax's own cluster now says “drained” only after the last page.** Three times we cut the old server off 3 to 4 s after that, without shutting it down, and the guest ran on with no wrong page.
 
 ### Try it locally
 
@@ -93,7 +95,7 @@ Only where virtax would call the move off, or where a round leaves at least nine
 
 ### 3.3 When the old server is free
 
-virtax calls a server drained once no machine runs on it. It does not know that one may still need pages from it. So the old worker now holds up a normal shutdown until the last page has gone, 15 minutes at most. The better place is virtax's control node: [a proposal](docs/drain-proposal.md).
+virtax calls a server drained once no machine runs on it. It does not know that one may still need pages from it. So the old worker now holds up a normal shutdown until the last page has gone, 15 minutes at most. The better place is virtax's control node. [On a branch of its own](docs/drain-proposal.md) we built that too: there the cluster itself calls a server drained only after the last page.
 
 ### 3.4 How a run is judged
 
@@ -264,7 +266,7 @@ This is no way to get more speed today. Primes are the best case; compressing fi
 
 A server with a machine on it that virtax cannot move can now be emptied and switched off, without the machine starting again. Next would be:
 
-- **virtax's control node knows.** It would call a server drained only once the last page has gone. That changes the rules all nodes agree on, so we [wrote it down](docs/drain-proposal.md) and did not build it.
+- **virtax's control node knows, in virtax itself.** [On a separate branch](docs/drain-proposal.md) the cluster already calls a server drained only once the last page has gone. In ten of ten live drains it did so, three of them with the old worker killed at the worst moment and three with the old server cut off as soon as it was called drained. It changes the rules all nodes agree on, so it would have to be fitted into virtax's newer ones.
 - **Someone else's servers.** Other hardware, more machines at a time, and weeks in place of minutes.
 
 ## 7. Related work
@@ -274,8 +276,7 @@ Neither idea is new in itself. QEMU can finish a move this way, where it is call
 ## 8. Limitations and disclosures
 
 - Until the last page has come, losing either server loses the machine. A normal shutdown waits for it. A cut in the power does not.
-- virtax itself still says “drained” too early.
-- A worker killed in one short moment, after the cluster agreed the switch and before it wrote down that it owes pages, loses the machine. We have not seen it, and nothing rules it out.
+- In the build we measured, virtax still says “drained” too early, and a worker killed in one short moment, after the cluster agreed the switch and before it wrote down that it owes pages, loses the machine. [The separate branch](docs/drain-proposal.md) closes both. It is younger, ran far less, and its cluster cannot go back to a released virtax.
 - A machine whose *disk* is written faster than the network carries is still called off, and runs on where it was.
 - All runs are ours, on two servers that are virtual machines themselves. The digests show that a recording changed since it was packed, not how it was made.
 - The first announced benchmark has one run for each case, and its moves began later than its rules said. The second has three. That shows a range, and no statistical significance.

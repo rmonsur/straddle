@@ -7,6 +7,20 @@ python3 moves/evidence.py check                # the verdict on each run since 3
 python3 evidence/2026-12-28/replay.py          # the runs of 28 December; --step waits for Enter after each
 ```
 
+## 2 January, drains that the cluster itself keeps open
+
+`2027-01-02-owed/`, with another build than all others here: the branch [`drain-obligation`](../docs/drain-proposal.md) of our fork, with its own control node. `python3 moves/owed.py --again evidence/2027-01-02-owed/NAME` reads one of them again.
+
+| Names that end in | What | Verdicts |
+|---|---|---|
+| `1gbit` | One drain with nothing broken | `PASS` |
+| `kill-0`, `-50`, `-100` | The old worker killed. The number is how many ms after the machine was held still we had asked for. It came later, 0.1 to 0.3 s after the switch was over | `PASS` |
+| `between` | The old worker killed after the cluster had the switch and before the worker noted it, three times | `PASS` |
+| `cut` | The old server started anew without shutting down, 3 to 4 s after it was called drained, three times | `PASS` |
+| `spoiled/` | A fourth `between`. We had not given the second server its way to the first worker back, and the machine waited for it for 524 s | `INCOMPLETE` |
+
+`NAME.looks` is what the cluster said of the drained server, about twice a second: when asked, when answered, its membership, and the machines that still need memory of it.
+
 ## 1 January, the second announced benchmark
 
 `2027-01-01-second/`, by [rules that were public first](../docs/benchmark-2.md), which also say what came out. `python3 moves/second.py` makes its tables.
