@@ -21,6 +21,14 @@ The network carried about 118 MB/s. At 60 and 90 MB/s both builds moved the mach
 
 <SweepTable />
 
+## What the last page cost
+
+With late pages off, the same build left all six busy VMs on the source. With them on, it moved all six and ended their dependence on the source's memory within 115 seconds of each request. The six completions used 48.4% less measured peer traffic than the six aborted attempts, including the late pages.
+
+![Six matched pairs at 1 Gbit/s. With late pages the source released the guest's memory after 112.7 to 114.3 seconds. Without them the move was aborted after 213.7 to 222.1 seconds.](/img/source-release.svg)
+
+Three runs each with our writers and stress-ng, on two hosts running a fork of virtax 0.1.23. We computed the traffic and chose the 115-second mark after the runs. The longest writer gap at full load grew from 373 to 802 ms. Losing either host before the last page can lose the guest. The bars end at different events: an abort leaves the VM where it was. [How we counted](/docs/reference/efficiency).
+
 ## Every run
 
 The 44 slots include 21 completed moves, 14 policy aborts and nine no-move controls. An abort leaves the VM on the source.

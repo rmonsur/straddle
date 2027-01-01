@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 810" role="img" aria-labelledby="title desc">
+<title id="title">Source memory release and aborted moves in six matched comparisons</title>
+<desc id="desc">Each row compares two runs of the same Virtax fork. The lower bar ends when the source can release memory. The upper bar ends when migration aborts and the VM remains on the source.</desc>
+<rect width="1200" height="810" rx="16" fill="#0c1c29"/>
+<g font-family="Helvetica,Arial,sans-serif" style="font-variant-numeric:tabular-nums">
+<text x="42" y="49" font-size="17" fill="#54e6c4" font-weight="600" text-anchor="start">STRADDLE    /    VIRTAX 0.1.23    /    1 Gbit/s    /    1 JAN 2027</text>
+<text x="42" y="102" font-size="41" fill="#eef6fa" font-weight="700" text-anchor="start">When could the old host let go of the guest?</text>
+<path d="M44.0 147 L75.0 147" stroke="#ffb86b" stroke-width="12"/>
+<text x="89" y="153" font-size="19" fill="#eef6fa" font-weight="400" text-anchor="start">Off    ·    Migration aborted</text>
+<path d="M375.0 147 L406.0 147" stroke="#54e6c4" stroke-width="12"/>
+<text x="420" y="153" font-size="19" fill="#eef6fa" font-weight="400" text-anchor="start">On    ·    Source memory released</text>
+<text x="1157" y="153" font-size="18" fill="#afc4d5" font-weight="400" text-anchor="end">Seconds from request</text>
+<path d="M203.0 205 L203.0 643" stroke="#334858" stroke-width="1"/>
+<text x="203.0" y="194" font-size="17" fill="#afc4d5" font-weight="400" text-anchor="middle">0</text>
+<path d="M315.5 205 L315.5 643" stroke="#334858" stroke-width="1"/>
+<text x="315.5" y="194" font-size="17" fill="#afc4d5" font-weight="400" text-anchor="middle">30</text>
+<path d="M428.0 205 L428.0 643" stroke="#334858" stroke-width="1"/>
+<text x="428.0" y="194" font-size="17" fill="#afc4d5" font-weight="400" text-anchor="middle">60</text>
+<path d="M540.5 205 L540.5 643" stroke="#334858" stroke-width="1"/>
+<text x="540.5" y="194" font-size="17" fill="#afc4d5" font-weight="400" text-anchor="middle">90</text>
+<path d="M653.0 205 L653.0 643" stroke="#334858" stroke-width="1"/>
+<text x="653.0" y="194" font-size="17" fill="#afc4d5" font-weight="400" text-anchor="middle">120</text>
+<path d="M765.5 205 L765.5 643" stroke="#334858" stroke-width="1"/>
+<text x="765.5" y="194" font-size="17" fill="#afc4d5" font-weight="400" text-anchor="middle">150</text>
+<path d="M878.0 205 L878.0 643" stroke="#334858" stroke-width="1"/>
+<text x="878.0" y="194" font-size="17" fill="#afc4d5" font-weight="400" text-anchor="middle">180</text>
+<path d="M990.5 205 L990.5 643" stroke="#334858" stroke-width="1"/>
+<text x="990.5" y="194" font-size="17" fill="#afc4d5" font-weight="400" text-anchor="middle">210</text>
+<path d="M1103.0 205 L1103.0 643" stroke="#334858" stroke-width="1"/>
+<text x="1103.0" y="194" font-size="17" fill="#afc4d5" font-weight="400" text-anchor="middle">240</text>
+<text x="42" y="247" font-size="19" fill="#eef6fa" font-weight="400" text-anchor="start">Writers  ·  1</text>
+<path d="M203.0 231 L1004.4 231" stroke="#ffb86b" stroke-width="12"/>
+<text x="1014" y="237" font-size="17" fill="#ffb86b" font-weight="600" text-anchor="start">213.7 s</text>
+<path d="M203.0 253 L631.5 253" stroke="#54e6c4" stroke-width="12"/>
+<text x="642" y="259" font-size="17" fill="#54e6c4" font-weight="600" text-anchor="start">114.3 s</text>
+<text x="42" y="319" font-size="19" fill="#eef6fa" font-weight="400" text-anchor="start">Writers  ·  2</text>
+<path d="M203.0 303 L1004.5 303" stroke="#ffb86b" stroke-width="12"/>
+<text x="1014" y="309" font-size="17" fill="#ffb86b" font-weight="600" text-anchor="start">213.7 s</text>
+<path d="M203.0 325 L629.1 325" stroke="#54e6c4" stroke-width="12"/>
+<text x="639" y="331" font-size="17" fill="#54e6c4" font-weight="600" text-anchor="start">113.6 s</text>
+<text x="42" y="391" font-size="19" fill="#eef6fa" font-weight="400" text-anchor="start">Writers  ·  3</text>
+<path d="M203.0 375 L1004.2 375" stroke="#ffb86b" stroke-width="12"/>
+<text x="1014" y="381" font-size="17" fill="#ffb86b" font-weight="600" text-anchor="start">213.6 s</text>
+<path d="M203.0 397 L627.5 397" stroke="#54e6c4" stroke-width="12"/>
+<text x="637" y="403" font-size="17" fill="#54e6c4" font-weight="600" text-anchor="start">113.2 s</text>
+<text x="42" y="463" font-size="19" fill="#eef6fa" font-weight="400" text-anchor="start">stress-ng  ·  1</text>
+<path d="M203.0 447 L1034.9 447" stroke="#ffb86b" stroke-width="12"/>
+<text x="1045" y="453" font-size="17" fill="#ffb86b" font-weight="600" text-anchor="start">221.9 s</text>
+<path d="M203.0 469 L628.5 469" stroke="#54e6c4" stroke-width="12"/>
+<text x="638" y="475" font-size="17" fill="#54e6c4" font-weight="600" text-anchor="start">113.5 s</text>
+<text x="42" y="535" font-size="19" fill="#eef6fa" font-weight="400" text-anchor="start">stress-ng  ·  2</text>
+<path d="M203.0 519 L1034.8 519" stroke="#ffb86b" stroke-width="12"/>
+<text x="1045" y="525" font-size="17" fill="#ffb86b" font-weight="600" text-anchor="start">221.8 s</text>
+<path d="M203.0 541 L629.0 541" stroke="#54e6c4" stroke-width="12"/>
+<text x="639" y="547" font-size="17" fill="#54e6c4" font-weight="600" text-anchor="start">113.6 s</text>
+<text x="42" y="607" font-size="19" fill="#eef6fa" font-weight="400" text-anchor="start">stress-ng  ·  3</text>
+<path d="M203.0 591 L1035.9 591" stroke="#ffb86b" stroke-width="12"/>
+<text x="1046" y="597" font-size="17" fill="#ffb86b" font-weight="600" text-anchor="start">222.1 s</text>
+<path d="M203.0 613 L625.8 613" stroke="#54e6c4" stroke-width="12"/>
+<text x="636" y="619" font-size="17" fill="#54e6c4" font-weight="600" text-anchor="start">112.7 s</text>
+<path d="M42.0 664 L1158.0 664" stroke="#334858" stroke-width="1"/>
+<text x="42" y="710" font-size="28" fill="#ffb86b" font-weight="700" text-anchor="start">149.33 GiB across six aborts</text>
+<text x="572" y="710" font-size="28" fill="#54e6c4" font-weight="700" text-anchor="start">77.12 GiB across six completions</text>
+<text x="42" y="753" font-size="21" fill="#eef6fa" font-weight="400" text-anchor="start">48.4% less peer traffic with late pages, including transfers after guest resumption.</text>
+<text x="42" y="783" font-size="17" fill="#afc4d5" font-weight="400" text-anchor="start">Post-hoc analysis of the same fork in separate trials. Traffic covers both directions over each full observation.</text>
+</g>
+</svg>

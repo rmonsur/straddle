@@ -11,20 +11,23 @@ import { fileURLToPath } from "node:url";
 const SITE = join(dirname(fileURLToPath(import.meta.url)), "..");
 const ROOT = join(SITE, "..");
 const SOURCE = "https://github.com/rmonsur/straddle/blob/entry/";
+const IMAGES = "docs/img/";
 const PAGES = {
   "docs/moves.md": ["moves", "What happens to each page, and what when something breaks"],
   "docs/straddle.md": ["straddle", "Everything about the machine on two servers, and its limits"],
   "docs/benchmark.md": ["benchmark-rules", "What was fixed before the runs"],
   "docs/benchmark-2.md": ["benchmark-2-rules", "Three blocks, and what came out of them"],
+  "docs/efficiency.md": ["efficiency", "How long the source was needed, and what crossed the network"],
   "docs/drain-proposal.md": ["drain-proposal", "How virtax itself could know when a server is free"],
   "docs/setup.md": ["setup", "From two empty servers to both of these"],
   "evidence/README.md": ["evidence", "What each run logged, and how to judge it again"],
 };
 
-/** A link to one of these documents stays in the site. Any other goes to the repository. */
+/** A link to one of these documents, or to a picture, stays in the site. Any other goes to the repository. */
 function linked(text, from) {
   return text.replace(/\]\((?!https?:|#)([^)#\s]+)(#[^)]*)?\)/g, (_, path, anchor = "") => {
     const target = posix.normalize(posix.join(posix.dirname(from), path));
+    if (target.startsWith(IMAGES)) return `](/img/${target.slice(IMAGES.length)})`;
     return PAGES[target] ? `](/docs/reference/${PAGES[target][0]}${anchor})` : `](${SOURCE}${target}${anchor})`;
   });
 }

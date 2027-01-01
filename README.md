@@ -22,6 +22,12 @@ For the recordings alone, run `./scripts/try --replay` with Python. For a **live
 
 **[The 1 January benchmark](docs/benchmark-2.md)** · At 1 Gbit/s, all six sustained-write moves finished with late pages enabled. Stock and feature-off aborted all twelve. All nine pgbench moves finished by ordinary migration.
 
+With late pages off, the same build left all six busy VMs on the source. With them on, it moved all six and ended their dependence on the source's memory within 115 seconds of each request. The six completions used **48.4% less measured peer traffic** than the six aborted attempts, including the late pages. [How we counted](docs/efficiency.md)
+
+![Six matched pairs at 1 Gbit/s. With late pages the source released the guest's memory after 112.7 to 114.3 seconds. Without them the move was aborted after 213.7 to 222.1 seconds.](docs/img/source-release.svg)
+
+*Three runs each with our writers and stress-ng, on two hosts running a fork of virtax 0.1.23. We computed the traffic and chose the 115-second mark after the runs. The longest writer gap at full load grew from 373 to 802 ms. Losing either host before the last page can lose the guest.*
+
 ![A terminal: virtax calls server two drained while pages still come from it. The server is told to start again, waits for the last page, goes down and comes back. The machine kept running on server one, and no page is wrong.](docs/excerpt.gif)
 
 *15 seconds of the [film](docs/straddle.mp4), from trial `133646` of 30 December, shown up to 12 times faster and with 98 s left out before the last screen. Server two is drained, still serves pages, and starts again only after the last one. Both servers were up until then: losing either before that page would have lost the machine. [As a video](docs/excerpt.mp4).*
@@ -231,6 +237,8 @@ That benchmark had one run of each kind, and moves that began late. So we made [
 - **Write-rate sweep.** Both builds moved the VM at 60 and 90 MB/s. At 90 MB/s the enabled build still fetched pages after resuming. Only the enabled build finished at 120 and 180 MB/s. These are single observations at each setting on a link carrying about 118 MB/s.
 
 One move, stress-ng with virtax 0.1.23, was asked for 1.4 s late. It is counted, and its times are left out of the medians. [Every run, with its line in the ledger](https://rmonsur.github.io/straddle/docs/second-benchmark/).
+
+**[What the last page cost](docs/efficiency.md).** By 115 seconds after each request, the source had released this guest's memory in all six full-load writer and stress-ng moves with late pages on. At that point the same fork with late pages off had logged three of six copy rounds in every run. It eventually aborted all six. In a post-hoc comparison the six completions used **48.4% less peer traffic** than the six aborts, including the final pages. Run `python3 moves/efficiency.py` to check the numbers.
 
 ## 5. One machine on two servers
 
