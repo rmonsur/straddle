@@ -1,20 +1,37 @@
 #!/bin/busybox sh
-# The guest's init: one of two processes dies, and the other must say so.
+# The guest's init: one of two processes dies while they share memory, and the
+# other must say so. One that dies before is only refused: the other goes on
+# listening, as it should, and has nothing to say.
 bb=/bin/busybox
 $bb mount -t proc proc /proc
 $bb mount -t devtmpfs dev /dev
 $bb ip link set lo up
 export STRADDLE_KEY_FILE=/key
 (umask 077 && $bb head -c 32 /dev/urandom > /key)
+sharing() {
+    for _ in $($bb seq 300); do
+        $bb grep -q '^sharing' /first.log && $bb grep -q '^sharing' /second.log && return 0
+        $bb sleep 0.1
+    done
+    return 1
+}
 for after in 0.6 0.8 1.1 1.5 2; do
-    /bin/straddle-stress first 127.0.0.1:7000 real 1 &
+    /bin/straddle-stress first 127.0.0.1:7000 real 1 > /first.log 2>&1 &
     first=$!
     $bb sleep 1
-    /bin/straddle-stress second 127.0.0.1:7000 real 1 &
+    /bin/straddle-stress second 127.0.0.1:7000 real 1 > /second.log 2>&1 &
     second=$!
+    if ! sharing; then
+        $bb cat /first.log /second.log
+        echo "FAIL they never shared, so none died meanwhile, after $after"
+        $bb kill -9 $first $second
+        wait $first $second
+        continue
+    fi
     $bb sleep $after
     $bb kill -9 $second
     $bb sleep 3
+    $bb cat /first.log
     # A process that ended and was not waited for is a zombie, not alive.
     if $bb grep -q '^State:.[^Z]' /proc/$first/status 2>/dev/null; then
         echo "FAIL it hung, after $after"

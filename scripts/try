@@ -64,7 +64,8 @@ def engine():
             first.stdout.close()
 
 
-KINDS = (("between", "Killed before it noted the switch"), ("kill", "Killed just after the switch"), ("cut", "Server reset after \"drained\""), ("", "Nothing broken"))
+KINDS = (("between", "Killed before it noted the switch", "recovered"), ("kill", "Killed just after the switch", "recovered"),
+         ("cut", "Server reset after \"drained\"", "passed"), ("", "Nothing broken", "passed"))
 
 
 def drains():
@@ -74,13 +75,16 @@ def drains():
         kept = owed.summary(run.with_name(run.name[:-len(".json.gz")]))
         found.setdefault(kept["broken"], []).append(kept)
     print("\n  Does the cluster wait for the last page?   ·   2 Jan, branch drain-obligation, fork 92f823e80")
-    print("  Old worker or server                Passed   First seen drained   Longest gap between writes")
-    for kind, words in KINDS:
+    print("  Old worker or server                Result                      First seen drained   Longest gap between writes")
+    for kind, words, well in KINDS:
         passed = [run for run in found[kind] if run["status"] == "PASS"]
         after, gaps = ([run[key] for run in passed] for key in ("after", "gap"))
-        print(f"  {words:<36}{len(passed)}/{len(found[kind]):<7}+{min(after):.1f} to +{max(after):.1f} s       {min(gaps):.1f} to {max(gaps):.1f} s")
-    print("  First seen drained counts from the last page. One kill is INCOMPLETE: we had set its network up wrongly.")
-    print("  In every drain that passed the guest stayed up, and no wrong page was found.")
+        others = [run for run in found[kind] if run["status"] != "PASS"]
+        result = ", ".join([f"{len(passed)} {well}", *(f"1 {run['status'].lower()}" for run in others)])
+        print(f"  {words:<36}{result:<28}+{min(after):.1f} to +{max(after):.1f} s       {min(gaps):.1f} to {max(gaps):.1f} s")
+        for run in others:
+            print(f"    The {run['status'].lower()} one is not in these times. We had set its network up wrongly, and its longest gap was {run['gap']:.0f} s.")
+    print("  First seen drained counts from the last page. In every drain that passed the guest stayed up, and no wrong page was found.")
 
 
 def replay():

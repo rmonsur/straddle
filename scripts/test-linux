@@ -1,23 +1,31 @@
 #!/bin/sh
 # Tests memory the kernel enforces, in two emulated x86-64 Linux machines at
 # once: a stress test, and one of two processes dying. Needs Docker, and
-# Rust's x86_64-unknown-linux-musl target.
+# Rust's x86_64-unknown-linux-musl target. Nothing is tried twice: if one fails,
+# how both ended is said, and their consoles are kept.
 set -eu
 cd "$(dirname "$0")/.."
 cargo build --release --target x86_64-unknown-linux-musl
 docker build -q -t straddle-linux-vm scripts/linux-vm > /dev/null
+# Seconds for each machine. They are emulated, and a busy computer takes several times as long.
+LIMIT=${LIMIT:-240}
 work=$(mktemp -d)
-trap 'rm -rf "$work"' EXIT
 boot() {
     mkdir "$work/$1"
     cp target/x86_64-unknown-linux-musl/release/straddle-stress "$work/$1/"
     cp "scripts/linux-vm/$1" "$work/$1/init"
-    docker run --rm -v "$work/$1:/work:ro" straddle-linux-vm > "$work/$1.log" 2>&1
+    docker run --rm -e LIMIT="$LIMIT" -v "$work/$1:/work:ro" straddle-linux-vm > "$work/$1.log" 2>&1
 }
 boot init & stress=$!
 boot init-kill & kill=$!
-wait $stress || true
-wait $kill || true
-tr -d '\r' < "$work/init.log" | grep -E '^(ok|PASS|FAIL|Error)|no longer' || true
-tr -d '\r' < "$work/init-kill.log" | grep -E '^(PASS|FAIL)|no longer' || true
-[ "$(grep -c '^PASS' "$work/init.log")" = 3 ] && [ "$(grep -c '^PASS' "$work/init-kill.log")" = 5 ]
+stress_ended=0 kill_ended=0 failed=0
+wait $stress || stress_ended=$?
+wait $kill || kill_ended=$?
+scripts/linux-vm/judge "stress test" $stress_ended "$work/init.log" 1 2 3 || failed=1
+scripts/linux-vm/judge "a process dies" $kill_ended "$work/init-kill.log" 0.6 0.8 1.1 1.5 2 || failed=1
+if [ $failed = 0 ]; then
+    rm -rf "$work"
+else
+    echo "ended with: stress test $stress_ended, a process dies $kill_ended; both consoles are in $work"
+fi
+exit $failed

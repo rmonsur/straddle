@@ -8,8 +8,10 @@ prepared the switch, this stops it and lets it go on, a millisecond at a time,
 and looks each time at what the cluster has and at what the worker noted. It
 prints when it killed it and what it found, and when another worker was there.
 
-If it misses that moment it kills nothing. However it ends, a worker that it did
-not kill goes on: one that was left stopped would hold its machines up for good.
+If it misses that moment it kills nothing, and a worker that it did not kill goes
+on, also after an error or when this is told to end. Only if this is itself killed
+with SIGKILL can nobody see to that. Then the worker may be left stopped, and its
+machines with it: `sudo systemctl kill -s CONT virtax-worker` lets it go on.
 """
 import contextlib
 import datetime

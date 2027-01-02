@@ -1,0 +1,38 @@
+#!/bin/sh
+# Says whether one emulated machine showed all it was there for.
+#
+#   judge NAME STATUS LOG CASE...
+#
+# STATUS is how the machine ended, LOG its console. Each CASE must have its own
+# `PASS CASE`, once, nothing may have failed, and the machine must have powered
+# itself off in time. Otherwise it says what was wrong, and prints the console's end.
+set -eu
+name=$1 status=$2 log=$3
+shift 3
+TAIL=80 TIMED_OUT=124
+said=$(tr -d '\r' < "$log")
+count() { printf '%s\n' "$said" | grep -c "$@" || true; }
+wrong=""
+add() { wrong="$wrong  $1
+"; }
+printf '%s\n' "$said" | grep -E '^(ok|PASS|FAIL|Error)|no longer' || true
+if [ "$status" = "$TIMED_OUT" ]; then
+    add "it did not end in the time it has, and was stopped (status $status)"
+elif [ "$status" != 0 ]; then
+    add "it ended with status $status"
+fi
+for case in "$@"; do
+    times=$(count -Fx "PASS $case")
+    [ "$times" = 1 ] || add "PASS $case is there $times times, not once"
+done
+[ "$(count '^PASS')" = $# ] || add "$(count '^PASS') cases passed, not $#"
+[ "$(count '^FAIL')" = 0 ] || add "$(count '^FAIL') cases failed"
+[ "$(count -E 'Kernel panic|Oops:|BUG:')" = 0 ] || add "its kernel broke"
+if [ -z "$wrong" ]; then
+    echo "$name: all $# cases passed, and it ended with status 0"
+    exit 0
+fi
+printf '%s: NOT SHOWN\n%s--- the last %s lines of its console\n' "$name" "$wrong" "$TAIL"
+printf '%s\n' "$said" | tail -n "$TAIL"
+echo "--- end of $name"
+exit 1
