@@ -2,7 +2,7 @@ import type { ReactElement, ReactNode } from 'react';
 import { data, NAMES } from '@/lib/runs';
 import type { Repeated } from '@/lib/runs';
 import { ENDS, LINK, REPOSITORY } from './bench';
-import { Table } from './table';
+import { RunTable } from './run-table';
 
 const WORDS = { writers: 'Our four programs', stress: 'stress-ng', pgbench: 'pgbench' };
 const WORKLOADS = ['writers', 'stress', 'pgbench'] as const;
@@ -42,22 +42,22 @@ const measured = (run: Repeated): ReactNode[] => [
 ];
 const MEASURED = ['End', 'vx answered', 'Held still', 'Last page, after it ran there', 'Longest wait', 'Proof'];
 
-/** Each run of the three blocks, by workload and build. */
+/** Each run of the three blocks: a table for each workload, by build. */
 export function SecondTable(): ReactElement {
-  const runs = WORKLOADS.flatMap((workload) => data.second.filter((run) => run.workload === workload && run.block !== SWEEP).sort(byBuild));
   return (
-    <div className="not-prose my-6 overflow-x-auto text-sm">
-      <Table head={['Workload', 'virtax', 'Block', ...MEASURED]} rows={runs.map((run) => [WORDS[run.workload], NAMES[run.arm], run.block, ...measured(run)])} />
-    </div>
+    <>
+      {WORKLOADS.map((workload) => {
+        const runs = data.second.filter((run) => run.workload === workload && run.block !== SWEEP).sort(byBuild);
+        const rows = runs.map((run) => ({ key: run.slot, named: [NAMES[run.arm], run.block], measured: measured(run) }));
+        return <RunTable key={workload} title={WORDS[workload]} names={['virtax', 'Block']} measures={MEASURED} rows={rows} />;
+      })}
+    </>
   );
 }
 
 /** The four programs, held to one speed after another. */
 export function SweepTable(): ReactElement {
   const runs = data.second.filter(({ block }) => block === SWEEP).sort(byLoad);
-  return (
-    <div className="not-prose my-6 overflow-x-auto text-sm">
-      <Table head={['Written', 'virtax', ...MEASURED]} rows={runs.map((run) => [`${run.load}\u00a0MB/s`, NAMES[run.arm], ...measured(run)])} />
-    </div>
-  );
+  const rows = runs.map((run) => ({ key: run.slot, named: [NAMES[run.arm], `${run.load}\u00a0MB/s`], measured: measured(run) }));
+  return <RunTable names={['virtax', 'Written']} measures={MEASURED} rows={rows} />;
 }

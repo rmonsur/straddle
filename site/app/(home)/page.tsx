@@ -17,8 +17,8 @@ const MOVES: readonly Fact[] = [
 ];
 
 const DRAINS: readonly Fact[] = [
-  { number: '10 of 10', what: 'counted drains were called drained only after the last page. An eleventh, whose network we had set up wrongly, is published as incomplete.' },
-  { number: '3 of 3', what: 'counted kills in that moment: the guest stayed up, and no wrong page was found. The longest gaps between writes were 8 to 14 s.' },
+  { number: '10 of 10', what: 'counted drains were called drained only after the last page. An eleventh, whose network we had set up wrongly, is incomplete, and published.' },
+  { number: '3 recovered', what: '1 incomplete, of four kills in that moment. In the three the guest stayed up, no wrong page was found, and the longest gaps between writes were 8 to 14 s. In the fourth the gap was 524 s.' },
   { number: '3 of 3', what: 'old servers reset 3 to 4 s after “drained”, without shutting down: the guest stayed up.' },
 ];
 
