@@ -6,11 +6,19 @@
 - **Changed virtax:** [rmonsur/virtax-straddle](https://github.com/rmonsur/virtax-straddle), branch `entry`; measured build @ `3c516ffc9`
 - **Evidence:** [evidence/](evidence/README.md), 135 recorded runs, sealed by `EVIDENCE.sha256`
 - **Site for judges:** [rmonsur.github.io/straddle](https://rmonsur.github.io/straddle/)
-- **Video:** [2 min 40 s](docs/straddle.mp4)
+- **Video:** [2 min 48 s](docs/straddle.mp4); the old worker is killed at 1:31
 
 **Can you switch off a drained server?** In [one recorded drain](https://rmonsur.github.io/straddle/), the answer was **no for another 32 seconds**. The guest was already running elsewhere. Its last pages were still on the old worker. Straddle made an orderly reboot wait.
 
 On 2 January we went further, [on a separate branch](docs/drain-proposal.md): **virtax's own cluster now says “drained” only after the last page.** Three times we cut the old server off 3 to 4 s after that, without shutting it down, and the guest ran on with no wrong page.
+
+### We kill the old worker at the worst possible moment
+
+![Server one's worker is killed after the cluster agreed that the machine runs on server two, and before the worker noted it. The cluster still names server one as needed. A new worker starts, serves the pages, and 44.4 s after the kill, just after the last page, the cluster says drained.](docs/recovery.gif)
+
+**The worker dies between the cluster's commitment and its own note of it, a gap of milliseconds. The cluster remembers for it.** A new worker starts, learns that it still owes pages, and serves them. Server one is called drained only after the last one. Three of three counted kills there recovered, with no wrong page and no guest reboot. The price was a pause: the guest's programs could not write for 8, 10 and 14 s at the longest.
+
+*Replayed from the recorded logs of trial `004825`, the first of the three; it is not a screen recording. To hit the gap we stopped the worker and let it go on a millisecond at a time. A fourth such kill, whose network we had set up wrongly, is published as `INCOMPLETE`. [How it works, and all eleven drains](docs/drain-proposal.md) · [As a video](docs/recovery.mp4)*
 
 ### Try it locally
 

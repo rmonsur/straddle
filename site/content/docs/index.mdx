@@ -10,6 +10,14 @@ Straddle changes virtax 0.1.23 in two ways:
 1. **Moves that finish.** The machine runs on the new server before all of its memory is there. The pages it touches come first, the rest right after.
 2. **One machine on two servers.** One Linux guest, with a processor and half of its memory on each. This one is an experiment.
 
+## The hardest test
+
+We kill the old server's worker after the cluster agreed to the switch, and before the worker noted it. The cluster remembers what the dead worker owed, a new worker serves it, and the server is called drained only after the last page.
+
+<Recovery />
+
+Replayed from the recorded logs of the first of three counted kills, on a branch of our fork. All three recovered, with no wrong page. The guest's programs could not write for 8 to 14 s. [How it works, and all eleven drains](/docs/reference/drain-proposal).
+
 ## In five minutes
 
 <Steps>

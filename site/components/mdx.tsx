@@ -8,10 +8,10 @@ import { SecondTable, SweepTable } from './chart/second';
 import { PgbenchChart } from './chart/pgbench';
 import { DrainChart } from './chart/drain';
 import { SpeedChart } from './chart/speed';
-import { Diagram, Film } from './diagram';
+import { Diagram, Film, Recovery } from './diagram';
 import { ServerStage } from './server-stage';
 
-const own = { BenchTable, Callout, Card, Cards, Diagram, DrainChart, Film, PgbenchChart, SecondTable, ServerStage, SpeedChart, Step, Steps, SweepTable };
+const own = { BenchTable, Callout, Card, Cards, Diagram, DrainChart, Film, PgbenchChart, Recovery, SecondTable, ServerStage, SpeedChart, Step, Steps, SweepTable };
 
 export function getMDXComponents(components?: MDXComponents): MDXComponents {
   return { ...defaultMdxComponents, ...own, ...components };

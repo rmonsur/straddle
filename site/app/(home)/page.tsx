@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import type { ReactElement } from 'react';
+import { Recovery } from '@/components/diagram';
 import { ServerStage } from '@/components/server-stage';
 
 const FACTS = [
@@ -20,6 +21,12 @@ export default function Page(): ReactElement {
         <Link className="underline underline-offset-4" href="/docs/second-benchmark">Inspect all 44 benchmark runs</Link>
       </p>
       <ServerStage />
+      <h2 className="mt-10 border-t pt-8 text-xl font-semibold">We kill the old worker at the worst possible moment</h2>
+      <p className="mt-2 max-w-2xl text-sm text-fd-muted-foreground">
+        It dies after the cluster agreed to the switch and before it noted that itself. On a branch of our fork, the cluster remembers what it owed. Three of three counted kills recovered with no wrong page; programs in the guest could not write for 8 to 14 s. Replayed from recorded logs.{' '}
+        <Link className="underline underline-offset-4" href="/docs/reference/drain-proposal">All eleven drains</Link>
+      </p>
+      <div className="max-w-3xl"><Recovery /></div>
       <h2 className="mt-10 border-t pt-8 text-xl font-semibold">Full memory load at 1 Gbit/s</h2>
       <p className="mt-2 text-sm text-fd-muted-foreground">
         On 1 January we ran our own writers and stress-ng three times each per build, using virtax 0.1.23.

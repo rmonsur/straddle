@@ -23,3 +23,8 @@ export function Diagram({ name, about, caption }: Props): ReactElement {
 export function Film(): ReactElement {
   return <video className="my-6 w-full rounded-xl border" controls preload="metadata" src={`${basePath}/straddle.mp4`} />;
 }
+
+/** The old worker killed at the worst moment, over and over. */
+export function Recovery(): ReactElement {
+  return <video className="my-6 w-full rounded-xl border" aria-label="The old worker is killed, and the cluster still knows which memory it owes" autoPlay controls loop muted playsInline src={`${basePath}/recovery.mp4`} />;
+}
