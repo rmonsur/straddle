@@ -7,7 +7,11 @@ That is a few milliseconds. So once the worker has noted on disk that it
 prepared the switch, this stops it and lets it go on, a millisecond at a time,
 and looks each time at what the cluster has and at what the worker noted. It
 prints when it killed it and what it found, and when another worker was there.
+
+If it misses that moment it kills nothing. However it ends, a worker that it did
+not kill goes on: one that was left stopped would hold its machines up for good.
 """
+import contextlib
 import datetime
 import json
 import os
@@ -20,7 +24,7 @@ from pathlib import Path
 HELD = Path("/var/lib/virtax/worker/held.json")
 HOME = Path("/home/ubuntu")
 UNIT = "virtax-worker"
-WAIT_SECONDS, BACK_SECONDS = 600, 30
+WAIT_SECONDS, BACK_SECONDS, ASK_SECONDS = 600, 30, 5
 # The machine's last pages are laid first, which takes longer than this.
 BEFORE_STEPS, STEP, LOOK_EVERY, MOST_STEPS = 0.1, 0.001, 0.0005, 400
 
@@ -51,7 +55,12 @@ def reached():
 
 
 def placed_on(machine, env):
-    said = subprocess.run([HOME / ".local/bin/vx", "machine", "get", machine, "--json"], env=env, capture_output=True, text=True)
+    """None where the cluster did not say so in time: the worker stands still meanwhile."""
+    asked = [HOME / ".local/bin/vx", "machine", "get", machine, "--json"]
+    try:
+        said = subprocess.run(asked, env=env, capture_output=True, text=True, timeout=ASK_SECONDS)
+    except subprocess.TimeoutExpired:
+        return None
     return json.loads(said.stdout).get("on") if said.returncode == 0 else None
 
 
@@ -68,23 +77,44 @@ def step_until_agreed(machine, to, worker, env):
     return None
 
 
-def main():
-    machine, to = sys.argv[1:3]
-    env, worker, until = reached(), process(), time.monotonic() + WAIT_SECONDS
+def prepared_by(machine):
+    """The worker that noted that it prepared the switch."""
+    until = time.monotonic() + WAIT_SECONDS
     while noted(machine) != "prepared":
         if time.monotonic() > until:
             sys.exit("no switch was prepared")
         time.sleep(LOOK_EVERY)
-    time.sleep(BEFORE_STEPS)
+    # Asked for only now: the one from before the wait may have ended, and its number be another's.
+    return process() or sys.exit("there is no worker to kill")
+
+
+def kill_between(machine, to, worker, env):
+    """Kills the worker in that moment, or lets it go on."""
+    killed = False
     try:
         found = step_until_agreed(machine, to, worker, env)
         if found is None:
             sys.exit("the switch was not agreed")
+        if found["on"] != to or found["note"] != "prepared":
+            sys.exit(f"missed the moment, and killed nothing: {found}")
         os.kill(worker, signal.SIGKILL)
+        killed = True
         print("killed", now(), 0, worker, json.dumps(found, separators=(",", ":")), flush=True)
     finally:
-        if process() == worker:
-            os.kill(worker, signal.SIGCONT)
+        if not killed:
+            with contextlib.suppress(ProcessLookupError):
+                os.kill(worker, signal.SIGCONT)
+
+
+def main():
+    machine, to = sys.argv[1:3]
+    # Told to end, or cut off from whoever began it, it leaves through `finally`.
+    for told in (signal.SIGTERM, signal.SIGHUP):
+        signal.signal(told, lambda number, _: sys.exit(f"ended by signal {number}"))
+    env = reached()
+    worker = prepared_by(machine)
+    time.sleep(BEFORE_STEPS)
+    kill_between(machine, to, worker, env)
     until = time.monotonic() + BACK_SECONDS
     while process() in (0, worker) and time.monotonic() < until:
         time.sleep(0.1)

@@ -40,6 +40,12 @@ class Try(unittest.TestCase):
         for line in ("+32.15 s   Guest no longer needs the source", "writers        0/3      0/3     3/3", "stress-ng      0/3      0/3     3/3"):
             self.assertIn(line, self.told.getvalue())
 
+    def test_it_tells_the_drains_of_the_branch_and_the_one_that_shows_nothing(self):
+        self.replayed(failed=0)
+        for line in ("branch drain-obligation", "Killed before it noted the switch   3/4      +0.1 to +1.0 s       8.0 to 14.0 s",
+                     "Server reset after \"drained\"        3/3", "One kill is INCOMPLETE", "losing either host before the last page can lose the VM"):
+            self.assertIn(line, self.told.getvalue())
+
     def test_without_rust_it_says_what_to_do(self):
         with mock.patch.object(self.tried.shutil, "which", return_value=None), self.assertRaises(SystemExit) as ended:
             self.tried.engine()

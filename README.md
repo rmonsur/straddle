@@ -3,10 +3,11 @@
 **Team lead:** [@rmonsur](https://github.com/rmonsur) · virtax holiday hackathon
 
 - **Base:** [virtax](https://virtax.dev) 0.1.23 @ `5e2917f34`
-- **Changed virtax:** [rmonsur/virtax-straddle](https://github.com/rmonsur/virtax-straddle), branch `entry`; measured build @ `3c516ffc9`
+- **Changed virtax, benchmarked:** [`entry` @ `3c516ffc9`](https://github.com/rmonsur/virtax-straddle/tree/3c516ffc92127b8b3e4e69d778fc27ce27403015)
+- **Changed virtax, controller trials:** [`drain-obligation` @ `92f823e80`](https://github.com/rmonsur/virtax-straddle/tree/92f823e8089b07160d7463775076b9e71d793dc8), a branch of its own: [what it adds](https://github.com/rmonsur/virtax-straddle/compare/3c516ffc92127b8b3e4e69d778fc27ce27403015...92f823e8089b07160d7463775076b9e71d793dc8)
 - **Evidence:** [evidence/](evidence/README.md), 135 recorded runs, sealed by `EVIDENCE.sha256`
 - **Site for judges:** [rmonsur.github.io/straddle](https://rmonsur.github.io/straddle/)
-- **Video:** [2 min 48 s](docs/straddle.mp4); the old worker is killed at 1:31
+- **Video:** [2 min 48 s](docs/straddle.mp4); the recovery replay starts at 1:31, and the worker is killed at 1:36
 
 **Can you switch off a drained server?** In [one recorded drain](https://rmonsur.github.io/straddle/), the answer was **no for another 32 seconds**. The guest was already running elsewhere. Its last pages were still on the old worker. Straddle made an orderly reboot wait.
 
@@ -14,11 +15,13 @@ On 2 January we went further, [on a separate branch](docs/drain-proposal.md): **
 
 ### We kill the old worker at the worst possible moment
 
-![Server one's worker is killed after the cluster agreed that the machine runs on server two, and before the worker noted it. The cluster still names server one as needed. A new worker starts, serves the pages, and 44.4 s after the kill, just after the last page, the cluster says drained.](docs/recovery.gif)
+![Server one's worker is killed after the cluster agreed that the machine runs on server two, and before the worker noted it. The cluster still names server one as needed. A new worker process is there after 3.1 s, the last refused request for pages is logged at 5.3 s, the last page comes at 44.3 s, and the cluster is first seen to say drained at 44.4 s.](docs/recovery.gif)
 
-**The worker dies between the cluster's commitment and its own note of it, a gap of milliseconds. The cluster remembers for it.** A new worker starts, learns that it still owes pages, and serves them. Server one is called drained only after the last one. Three of three counted kills there recovered, with no wrong page and no guest reboot. The price was a pause: the guest's programs could not write for 8, 10 and 14 s at the longest.
+**The worker dies between the cluster's commitment and its own note of it, a gap of milliseconds. The cluster remembers for it.** A new worker starts, learns from the cluster that it still owes pages, and serves them. Server one is called drained only after the last one. In all three counted kills there the guest stayed up, and no wrong page was found. The price was a pause: the longest gaps between writes were 8, 10 and 14 s.
 
-*Replayed from the recorded logs of trial `004825`, the first of the three; it is not a screen recording. To hit the gap we stopped the worker and let it go on a millisecond at a time. A fourth such kill, whose network we had set up wrongly, is published as `INCOMPLETE`. [How it works, and all eleven drains](docs/drain-proposal.md) · [As a video](docs/recovery.mp4)*
+**The servers themselves stayed on. Losing either one before the last page can still lose the guest.**
+
+*Replayed from the recorded logs of trial `004825`, the first of the three; it is not a screen recording. The new process is there at 3.1 s, and requests for pages are still refused until 5.3 s; when the first one succeeded is not in the logs. To hit the gap we stopped the worker and let it go on a millisecond at a time. A fourth such kill, whose network we had set up wrongly, is published as `INCOMPLETE`. [How it works, and all eleven drains](docs/drain-proposal.md) · [As a video](docs/recovery.mp4)*
 
 ### Try it locally
 
@@ -119,7 +122,10 @@ A program reads what both servers logged and says `PASS` only if every step is t
 | `src/` here | how the two sides agree on who holds a page, and their connection |
 | `moves/`, `scripts/` here | the checks |
 
-`git diff 5e2917f34` in the fork shows all of it.
+**Two revisions of the fork, and the default branch shows only the first:**
+
+- **The benchmarks ran on [`entry` at `3c516ffc9`](https://github.com/rmonsur/virtax-straddle/tree/3c516ffc92127b8b3e4e69d778fc27ce27403015).** `git diff 5e2917f34 3c516ffc9` shows all that it changes in virtax.
+- **The controller trials, and the recovery replay, ran on [`drain-obligation` at `92f823e80`](https://github.com/rmonsur/virtax-straddle/tree/92f823e8089b07160d7463775076b9e71d793dc8).** It is `entry` and [this difference](https://github.com/rmonsur/virtax-straddle/compare/3c516ffc92127b8b3e4e69d778fc27ce27403015...92f823e8089b07160d7463775076b9e71d793dc8): start with [the cluster's record](https://github.com/rmonsur/virtax-straddle/blob/92f823e8089b07160d7463775076b9e71d793dc8/cluster/src/apply/owed.rs) and [the worker's recovery](https://github.com/rmonsur/virtax-straddle/blob/92f823e8089b07160d7463775076b9e71d793dc8/worker/bin/src/work/late/obligation.rs).
 
 ## 4. Results
 
@@ -272,7 +278,7 @@ This is no way to get more speed today. Primes are the best case; compressing fi
 
 ## 6. What it achieves, and what comes next
 
-A server with a machine on it that virtax cannot move can now be emptied and switched off, without the machine starting again. Next would be:
+A server with a machine on it that virtax cannot move can now be emptied and switched off, while the guest stays up. Next would be:
 
 - **virtax's control node knows, in virtax itself.** [On a separate branch](docs/drain-proposal.md) the cluster already calls a server drained only once the last page has gone. In ten of ten live drains it did so, three of them with the old worker killed at the worst moment and three with the old server cut off as soon as it was called drained. It changes the rules all nodes agree on, so it would have to be fitted into virtax's newer ones.
 - **Someone else's servers.** Other hardware, more machines at a time, and weeks in place of minutes.
@@ -288,6 +294,7 @@ Neither idea is new in itself. QEMU can finish a move this way, where it is call
 - A machine whose *disk* is written faster than the network carries is still called off, and runs on where it was.
 - All runs are ours, on two servers that are virtual machines themselves. The digests show that a recording changed since it was packed, not how it was made.
 - The first announced benchmark has one run for each case, and its moves began later than its rules said. The second has three. That shows a range, and no statistical significance.
+- The controller trials were built from a checkout of this repository that had changes not yet committed. [What the records say of that build](docs/drain-proposal.md#which-build-it-was).
 - All is measured with virtax 0.1.23. There are newer releases, and we have not measured them.
 - For 14 of the runs, that no other machine ran beside them is our word, and not in the data.
 - Seven runs were set up wrongly. They are kept in `spoiled/`, and no number here is from them.
@@ -332,6 +339,8 @@ scripts/compare 1gbit abort abort late 1 # the three virtaxes in turn; ends ever
 |---|---|
 | virtax 0.1.23 | `5e2917f343511869346a308d7e0c051f359caeeb` |
 | Changed virtax, as measured | `3c516ffc92127b8b3e4e69d778fc27ce27403015` |
+| Changed virtax, controller trials | `92f823e8089b07160d7463775076b9e71d793dc8` |
+| Straddle engine, controller trials | `e36dac32434f09988add07b48327f1e5d741001a+`; the `+` is [explained here](docs/drain-proposal.md#which-build-it-was) |
 | Straddle engine, as measured | `d45407d0b0cfdac9f497703eff485bf3289c7d81` |
 | Numbers behind the charts | `site/lib/data.json`, made by `moves/for_site.py` and compared by a test |
 

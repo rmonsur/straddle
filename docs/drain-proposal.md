@@ -1,6 +1,6 @@
 # A drain that waits for memory
 
-**Built and run live, on a branch of its own:** [`drain-obligation`](https://github.com/rmonsur/virtax-straddle/tree/drain-obligation) of our fork. The runs below are of its commit `92f823e80`; the one after it changes a test only. It is not in the build that our benchmarks measured, which is the branch `entry`, and not in virtax. On it, virtax's own cluster calls a server drained only once no machine needs its memory any more.
+**Built and run live, on a branch of its own:** [`drain-obligation`](https://github.com/rmonsur/virtax-straddle/tree/drain-obligation) of our fork. The runs below are of its commit [`92f823e80`](https://github.com/rmonsur/virtax-straddle/tree/92f823e8089b07160d7463775076b9e71d793dc8), which is `entry` and [this difference](https://github.com/rmonsur/virtax-straddle/compare/3c516ffc92127b8b3e4e69d778fc27ce27403015...92f823e8089b07160d7463775076b9e71d793dc8); the one after it changes a test only. It is not in the build that our benchmarks measured, which is the branch `entry`, and not in virtax. On it, virtax's own cluster calls a server drained only once no machine needs its memory any more.
 
 ## The gap
 
@@ -10,7 +10,7 @@ The branch `entry` closes this for an orderly shutdown only, by having the serve
 
 ## What came of it
 
-On 2 January we drained a server ten times over 1 Gbit/s, each time with the machine that rewrites 4 GiB on it. Ten of ten passed: the cluster named the machine while its pages still came, called the server drained after the last one, and no page was wrong. The machine never started again.
+On 2 January we drained a server ten times over 1 Gbit/s, each time with the machine that rewrites 4 GiB on it. Ten of ten passed: the cluster named the machine while its pages still came, called the server drained after the last one, and no page was wrong. The guest stayed up throughout.
 
 | What was broken | Runs | Drained, after the last page had come | Longest a program could not write |
 |---|---|---|---|
@@ -25,6 +25,16 @@ The cluster was asked about twice a second, so the third column is no finer than
 - **A killed worker costs the machine seconds.** It waits for a page until the worker is back, and virtax's own service waits longer before each start after a crash: 2 s at first, up to a minute.
 - **Cut off means cut off:** the kernel was told to start again at once, with nothing shut down. What the worker had logged was written out first, for us to read. It was not the power of a real server.
 - **An eleventh run is not counted.** It had the worker killed as in the third row, but we had forgotten to give the second server its way to the first worker back after it was cut off. The machine waited for 524 s, until we did, and then went on with no page wrong. The drain waited too, longer than our check did, so its verdict is `INCOMPLETE`. It is in `spoiled/`.
+
+## Which build it was
+
+Each of the eleven records names what its workers were built from: `virtax-straddle-drain@92f823e80,straddle@e36dac324+`.
+
+- **The fork was as committed.** You can check out `92f823e80` and read what ran.
+- **This repository was not, which is what the `+` says:** files that git follows had changes when they were copied to the servers. They were the scripts and checks of these very trials, committed after them. Nothing in `src/`, `Cargo.lock` or `scripts/build` differs between `e36dac324` and that commit.
+- **The records do not prove the last point.** They keep the fingerprints of the worker, the VMM and the host module that ran, and not the changes. So nobody can show from them alone that a clean checkout builds the same.
+
+**Two safety faults of our own test, fixed after the trials.** `check-owed cut` would have cut the server off also if the cluster had not called it drained within ten minutes, when it may hold the only copy of some pages. And `between.py` would have killed the worker also if it had missed the moment, or could have left it stopped. No trial met either: in all three cuts the cluster had said drained first, and all four kills hit the moment. [The tests](../moves/test_between.py) now hold both. The fixed scripts have not been run against the live servers.
 
 ## How it works
 

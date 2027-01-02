@@ -17,6 +17,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "moves"))
 import evidence
+import owed
 import page
 import second
 import series
@@ -63,6 +64,25 @@ def engine():
             first.stdout.close()
 
 
+KINDS = (("between", "Killed before it noted the switch"), ("kill", "Killed just after the switch"), ("cut", "Server reset after \"drained\""), ("", "Nothing broken"))
+
+
+def drains():
+    """The drains of 2 January, read from what the servers and the cluster said."""
+    found = {}
+    for run in (evidence.ROOT / "2027-01-02-owed").rglob("*.json.gz"):
+        kept = owed.summary(run.with_name(run.name[:-len(".json.gz")]))
+        found.setdefault(kept["broken"], []).append(kept)
+    print("\n  Does the cluster wait for the last page?   ·   2 Jan, branch drain-obligation, fork 92f823e80")
+    print("  Old worker or server                Passed   First seen drained   Longest gap between writes")
+    for kind, words in KINDS:
+        passed = [run for run in found[kind] if run["status"] == "PASS"]
+        after, gaps = ([run[key] for run in passed] for key in ("after", "gap"))
+        print(f"  {words:<36}{len(passed)}/{len(found[kind]):<7}+{min(after):.1f} to +{max(after):.1f} s       {min(gaps):.1f} to {max(gaps):.1f} s")
+    print("  First seen drained counts from the last page. One kill is INCOMPLETE: we had set its network up wrongly.")
+    print("  In every drain that passed the guest stayed up, and no wrong page was found.")
+
+
 def replay():
     print("\nREPLAY  ·  Checking the published Virtax evidence and its file digests…", flush=True)
     output = io.StringIO()
@@ -83,6 +103,7 @@ def replay():
                        ("after_drain", "Guest no longer needs the source"), ("down", "Source down"), ("up", "Source back")):
         print(f"  {trial[key]:+8.2f} s   {event}")
     print(f"  Host boot {trial['boot'][0]} → {trial['boot'][1]}   ·   Guest {trial['guest'][0]} unchanged")
+    drains()
     rows = second.read(series.SECOND)
     print(f"\n  1 Jan   ·   {len(rows)} recorded slots at 1 Gbit/s   ·   Completed moves in the three full-load blocks")
     print("  Workload       Stock    Off     On     Command times with late pages enabled")

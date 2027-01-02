@@ -7,8 +7,8 @@ what memory is still owed, and says whether it was called drained too early.
 With `between` the worker of the drained server, which must be the first, is
 killed after the cluster has the switch and before the worker noted it, by
 moves/between.py. With `cut` the server, which must be the second, starts anew
-without shutting down as soon as the cluster calls it drained: as if its power
-was cut. It exits as moves/report.py does. --again reads what was kept.
+without shutting down as soon as the cluster calls it drained, and not
+otherwise: as if its power was cut. It exits as moves/report.py does. --again reads what was kept.
 """
 import json
 import subprocess
@@ -142,6 +142,18 @@ def reading(log):
     return list(tell(record, seen, source, target, found)), judge(record, seen, source, target, found)
 
 
+def summary(log):
+    """What was broken, and in seconds how it went; for scripts/try."""
+    lines, result = reading(log)
+    record, seen = report.record_of(log), looks(report.text(log, "looks"))
+    came = last_of("complete", report.events(report.text(log, "target"), record["machine"]))
+    drained = [look for look in seen if look.membership == DRAINED]
+    gap = next(line.split()[-2] for line in lines if "longest without a write" in line)
+    kind = (record.get("kill") or {}).get("aim")
+    return {"broken": CUT if record.get("cut") else BETWEEN if kind == BETWEEN else "kill" if record.get("kill") else "", "status": result.status,
+            "after": seconds_between(came.utc, drained[0].answered) if came and drained else None, "gap": int(gap) / 1000}
+
+
 def killed(said):
     words = {line.split()[0]: line.split()[1:] for line in said.splitlines() if line.startswith(("killed ", "back "))}
     did, back = words.get("killed") or [], words.get("back") or []
@@ -151,6 +163,12 @@ def killed(said):
     except (IndexError, ValueError):
         found = {}
     return {"killed": did[0] if did else "", "back": back[0] if back else "", "happened": happened, "found": found}
+
+
+def may_be_cut(seen):
+    """Only once the cluster has called the server drained, and owing nothing.
+    A watch that ended before may leave it with the only pages of a machine."""
+    return bool(seen) and seen[-1].membership == DRAINED and not seen[-1].owes
 
 
 def cut_off(server, boot_before):
@@ -183,9 +201,11 @@ def drained_once(record, program, kept, broken):
         sys.exit(f"the server cannot be drained: {said}")
     record["vx_exit"] = status
     try:
-        kept.keep("looks", started("one", watching(server)).communicate()[0])
-        if broken == CUT:
+        seen = looks(kept.keep("looks", started("one", watching(server)).communicate()[0]))
+        if broken == CUT and may_be_cut(seen):
             record["cut"] = cut_off(server, boot)
+        elif broken == CUT:
+            print(f"{server} was not called drained, and is not cut off", flush=True)
         if killer:
             record["kill"] = {"aim": BETWEEN, **killed(killer.communicate(timeout=60)[0])}
         settled(record, kept)

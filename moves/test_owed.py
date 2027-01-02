@@ -1,5 +1,6 @@
 """What a drain on a cluster that keeps what is owed must show."""
 import unittest
+from unittest import mock
 
 import owed
 import workload
@@ -81,6 +82,26 @@ class Cut(unittest.TestCase):
         self.assertEqual(judged(cut=self.CUT).status, "PASS")
         for boot in ("", "a"):
             self.assertEqual(judged(cut={**self.CUT, "boot_after": boot}).status, "INCOMPLETE")
+
+    def test_a_server_is_cut_off_only_once_the_cluster_called_it_drained(self):
+        last = lambda *lines: owed.may_be_cut(owed.looks("\n".join(lines)))
+        self.assertTrue(last(f"T1 T2 draining {M}", "T3 T4 drained -"))
+        self.assertFalse(last(f"T1 T2 draining {M}"), "the watch ended first, and it holds the only pages")
+        self.assertFalse(last(f"T3 T4 drained {M}"))
+        self.assertFalse(last("T1 T2 drained -", f"T3 T4 draining {M}"))
+        self.assertFalse(last())
+
+    def test_a_drain_that_never_ends_cuts_nothing_off(self):
+        kept, program = mock.Mock(), mock.Mock()
+        kept.keep.side_effect = lambda _, text: text
+        for said, cut in ((f"T1 T2 draining {M}\n", 0), ("T1 T2 drained -\n", 1)):
+            watch = mock.Mock()
+            watch.communicate.return_value = (said, None)
+            with mock.patch.multiple(owed, started=mock.Mock(return_value=watch), settled=mock.DEFAULT, cut_off=mock.DEFAULT) as did, \
+                    mock.patch.object(owed.servers, "boot", return_value="a"), mock.patch.object(owed.servers, "vx", return_value=("", 0)), \
+                    mock.patch.object(owed.attempt, "finish"):
+                owed.drained_once({"from": "two", "machine": M, "cursors": {}}, program, kept, owed.CUT)
+            self.assertEqual(did["cut_off"].call_count, cut, said)
 
 
 if __name__ == "__main__":
