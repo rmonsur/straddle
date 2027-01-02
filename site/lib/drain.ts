@@ -36,12 +36,12 @@ export interface Scene {
 const PHASES: { until: number; words: string }[] = [
   { until: moments.runs, words: 'Its memory is copied while it runs on server two. The copies go stale.' },
   { until: moments.drained, words: 'It runs on server one. Most of its memory is still on server two.' },
-  { until: moments.asked, words: 'virtax says server two is drained. The machine still needs it.' },
+  { until: moments.asked, words: 'Virtax reports “drained”. The VM on server one still needs pages from server two.' },
   { until: moments.gone, words: 'Server two is told to restart. It waits for the last page.' },
   { until: moments.down, words: 'The last page has gone. Server two is free.' },
-  { until: moments.up, words: 'Server two restarts. The machine does not notice.' },
+  { until: moments.up, words: 'Server two reboots. The guest keeps running on server one.' },
 ];
-const AFTER = 'Server two is back, and empty.';
+const AFTER = 'Server two is back. The guest boot ID is unchanged.';
 
 export function sceneAt(second: number, chips: number): Scene {
   const share = (second - moments.runs) / (moments.gone - moments.runs);

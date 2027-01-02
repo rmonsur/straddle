@@ -7,17 +7,17 @@ interface Moment {
 }
 
 const LIST: Moment[] = [
-  { at: moments.drained, what: 'virtax says “drained”' },
-  { at: moments.asked, what: 'Told to restart' },
-  { at: moments.waits, what: 'It says that it waits' },
-  { at: moments.gone, what: 'The last page has gone' },
-  { at: moments.down, what: 'Server two goes down' },
-  { at: moments.up, what: 'It is up again' },
+  { at: moments.drained, what: 'Virtax reports “drained”' },
+  { at: moments.asked, what: 'Reboot requested' },
+  { at: moments.waits, what: 'Shutdown waits for pages' },
+  { at: moments.gone, what: 'Source releases memory' },
+  { at: moments.down, what: 'Source goes offline' },
+  { at: moments.up, what: 'Source returns' },
 ];
 
 function owed(second: number): string {
   if (second < moments.runs) return 'Server two runs the machine';
-  return second < moments.gone ? `Still needed for ${(moments.gone - second).toFixed(1)} s` : 'Nothing is needed from it';
+  return second < moments.gone ? `Still needed for ${(moments.gone - second).toFixed(1)} s` : 'Guest memory transferred';
 }
 
 /** What server two still owes at this second, and each thing that was logged. */
@@ -34,9 +34,9 @@ export function DrainMoments({ second }: { second: number }): ReactElement {
         ))}
       </ol>
       <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 border-t pt-2">
-        <dt>Server two’s boot</dt>
+        <dt>Source boot ID</dt>
         <dd className="text-right font-mono">{moments.boot[0]} → {second < moments.up ? '…' : moments.boot[1]}</dd>
-        <dt>The machine’s boot</dt>
+        <dt>Guest boot ID</dt>
         <dd className="text-right font-mono">{moments.guest}, the same</dd>
       </dl>
     </div>

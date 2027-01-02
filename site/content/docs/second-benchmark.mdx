@@ -7,8 +7,8 @@ The [first announced benchmark](/docs/benchmark) had one run of each kind, and i
 
 | Over 1 Gbit/s | virtax 0.1.23 | Our build, late pages off | Our build, late pages on |
 |---|---|---|---|
-| Our four programs | called off, 3 of 3 | called off, 3 of 3 | **moved, 3 of 3, in 76 to 77 s** |
-| stress-ng | called off, 3 of 3 | called off, 3 of 3 | **moved, 3 of 3, in 76 s** |
+| Our four programs | called off, 3 of 3 | called off, 3 of 3 | **3 of 3 moved, vx returned in 76–77 s** |
+| stress-ng | called off, 3 of 3 | called off, 3 of 3 | **3 of 3 moved, vx returned in 76 s** |
 | pgbench | moved, 3 of 3 | moved, 3 of 3 | moved, 3 of 3, ordinary |
 
 - **Integrity checks.** No memory check reported corruption. The 5,107,127 pgbench completions matched the total history count, with zero reported balance discrepancies. Every one of 49,209 separately confirmed order IDs was present.
@@ -17,7 +17,7 @@ The [first announced benchmark](/docs/benchmark) had one run of each kind, and i
 
 ## How fast must it write?
 
-The network carried about 118 MB/s. At 60 and 90 MB/s both builds moved the machine. At 90 MB/s the enabled build still fetched pages for 1.3 seconds after the guest resumed. At 120 and 180 MB/s only the enabled build finished, in 76 to 77 seconds. The other build called the move off after 213 to 214 seconds. With one run per build at each speed, the precise crossover rate remains unknown.
+The network carried about 118 MB/s. At 60 and 90 MB/s both builds moved the machine. At 90 MB/s the enabled build still fetched pages for 1.3 seconds after the guest resumed. At 120 and 180 MB/s only the enabled build finished. Its move command returned in 76 to 77 seconds. The other build called the move off after 213 to 214 seconds. With one run per build at each speed, the precise crossover rate remains unknown.
 
 <SweepTable />
 

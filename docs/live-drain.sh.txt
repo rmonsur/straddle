@@ -1,0 +1,49 @@
+#!/bin/bash
+set -eo pipefail
+. scripts/servers
+. moves/steps.sh
+cmd() { printf '\n$ %s\n' "$*"; "$@"; }
+show() {
+ echo '$ vx machine logs '"$m"' --tail 4 | cut -c1-27,56-'
+ vx machine logs "$m" --tail 4 | cut -c1-27,56-
+}
+boot() { second run 'cat /proc/sys/kernel/random/boot_id' 2>/dev/null; }
+cmd date -u
+cmd vx machine list
+m=$(running mover)
+test -n "$m" && test "$(vx machine get "$m" --json|field on)" = two || exit 3
+echo '$ second run cat /proc/sys/kernel/random/boot_id'
+old=$(boot)
+echo "$old"
+show
+sleep 3
+cmd vx node drain two
+echo '$ vx node get two --json   # membership and owesMemoryTo, polled with placement'
+echo 'UTC        VM on     node two      owesMemoryTo'
+for i in {1..60}; do
+ place=$(vx machine get "$m" --json|field on)
+ fields=$(vx node get two --json|python3 -c 'import json,sys; d=json.load(sys.stdin);print(d["membership"],",".join(d["owesMemoryTo"] or []) or "-")')
+ printf '%-10s %-9s %-13s %s\n' "$(date -u +%T)" "$place" "${fields% *}" "${fields#* }"
+ [[ "$fields" == "drained -" && "$place" == one ]] && break
+ sleep 3
+done
+[[ "$fields" == "drained -" && "$place" == one ]] || exit 4
+cmd vx machine list
+show
+vx node get two --json|python3 -c 'import json,sys; d=json.load(sys.stdin);assert d["membership"]=="drained" and d["owesMemoryTo"] in ([],None)'
+echo '$ second run sudo systemctl reboot --no-block'
+second run 'sudo systemctl reboot --no-block' 2>/dev/null || true
+for i in {1..24}; do
+ sleep 4
+ date -u
+ show
+ new=$(boot || true)
+ if [[ -n "$new" && "$new" != "$old" ]]; then
+  echo "Host two boot ID before reboot: $old"
+  echo "Host two boot ID after reboot:  $new"
+  cmd vx machine list
+  show
+  exit 0
+ fi
+done
+exit 5

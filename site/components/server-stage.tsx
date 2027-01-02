@@ -54,7 +54,7 @@ export function ServerStage(): ReactElement {
   return (
     <figure className="stage iso not-prose my-8 rounded-xl border">
       <style>{css}</style>
-      <p className="px-5 pt-4 font-mono text-xs text-fd-muted-foreground">Recorded 30 Dec 2026</p>
+      <p className="px-5 pt-4 font-mono text-xs text-fd-muted-foreground">Trial 133646 · 30 Dec 2026 · Shutdown guard on entry</p>
       <p className="stage-words px-5 pt-2 text-base font-medium md:text-lg" aria-live={playing ? 'off' : 'polite'}>
         {words}
       </p>
@@ -76,11 +76,11 @@ export function ServerStage(): ReactElement {
         <output className="w-14 text-right font-mono text-sm tabular-nums">{Math.round(second)} s</output>
       </div>
       <figcaption className="border-t px-5 py-3 text-xs">
-        One drain, eight times faster. The moments are measured. Each chip stands for a 32nd of the memory, and how evenly the chips change over is an illustration.{' '}
+        Replay at 8× speed. Each chip represents 1/32 of guest memory. Event times come from the logs. The diagram approximates transfer progress between events.{' '}
         <a className="underline underline-offset-2" href={`https://github.com/rmonsur/straddle/tree/entry/evidence/2026-12-30-second/drain`}>
-          What the servers logged
+          Inspect both worker logs
         </a>
-        , and <code>python3 moves/report.py evidence/2026-12-30-second/drain/{moments.trial}</code> judges it again.
+        . Recheck with <code>python3 moves/report.py evidence/2026-12-30-second/drain/{moments.trial}</code>.
       </figcaption>
     </figure>
   );

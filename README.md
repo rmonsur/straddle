@@ -1,57 +1,88 @@
-# Straddle: moving a virtax machine that is too busy to move
+**[For judges · Watch the demo, inspect the runs and find the code](https://rmonsur.github.io/straddle/docs/)**
 
-**Team lead:** [@rmonsur](https://github.com/rmonsur) · virtax holiday hackathon
+# Straddle · Post-copy live migration for Virtax
 
-- **Base:** [virtax](https://virtax.dev) 0.1.23 @ `5e2917f34`
-- **Changed virtax, benchmarked:** [`entry` @ `3c516ffc9`](https://github.com/rmonsur/virtax-straddle/tree/3c516ffc92127b8b3e4e69d778fc27ce27403015)
-- **Changed virtax, controller trials:** [`drain-obligation` @ `92f823e80`](https://github.com/rmonsur/virtax-straddle/tree/92f823e8089b07160d7463775076b9e71d793dc8), a branch of its own: [what it adds](https://github.com/rmonsur/virtax-straddle/compare/3c516ffc92127b8b3e4e69d778fc27ce27403015...92f823e8089b07160d7463775076b9e71d793dc8)
-- **Evidence:** [evidence/](evidence/README.md), 135 recorded runs, sealed by `EVIDENCE.sha256`
-- **Site for judges:** [rmonsur.github.io/straddle](https://rmonsur.github.io/straddle/)
-- **Video:** [2 min 48 s](docs/straddle.mp4); the recovery replay starts at 1:31, and the worker is killed at 1:36
+**The VM is running on the new host. Can you reboot the old one?**
 
-**Can you switch off a drained server?** In [one recorded drain](https://rmonsur.github.io/straddle/), the answer was **no for another 32 seconds**. The guest was already running elsewhere. Its last pages were still on the old worker. Straddle made an orderly reboot wait.
+**Not yet.** In [one recorded drain](https://youtu.be/Poxyvzi9Fm8?t=80), the VM needed memory from the old host for **32 seconds after Virtax reported “drained.”** Straddle held the reboot until the last page arrived. The host’s boot ID changed. The VM’s stayed the same.
 
-On 2 January we went further, [on a separate branch](docs/drain-proposal.md): **virtax's own cluster now says “drained” only after the last page.** Three times we cut the old server off 3 to 4 s after that, without shutting it down, and the guest ran on with no wrong page.
+[Watch the 2:48 demo](https://youtu.be/Poxyvzi9Fm8) · [Watch an uncut drain and reboot (3:42)](https://rmonsur.github.io/straddle/live-drain.mp4) · [Explore the recorded drain](https://rmonsur.github.io/straddle/) · [Try it locally](#try-it-locally) · [Inspect all 135 runs](evidence/README.md)
 
-### We kill the old worker at the worst possible moment
+Straddle is a fork of Virtax 0.1.23 for compute platform teams rolling out kernel updates one host at a time. A single VM can block the rollout by rewriting memory as fast as the network copies it. In one stock test, `vx node drain` was still trying after 37 aborted moves, 882 GiB sent and 2 hours 18 minutes.
 
-![Server one's worker is killed after the cluster agreed that the machine runs on server two, and before the worker noted it. The cluster still names server one as needed. A new worker process is there after 3.1 s, the last refused request for pages is logged at 5.3 s, the last page comes at 44.3 s, and the cluster is first seen to say drained at 44.4 s.](docs/recovery.gif)
+We changed the worker and host kernel module so the VM can resume on the destination while memory is still in transit. The worker fetches pages the guest touches first and copies the rest in the background. This is **post-copy migration**. It’s opt-in.
 
-**The worker dies between the cluster's commitment and its own note of it, a gap of milliseconds. The cluster remembers for it.** A new worker starts, learns from the cluster that it still owes pages, and serves them. Server one is called drained only after the last one. In all three counted kills there the guest stayed up, and no wrong page was found. The price was a pause: the longest gaps between writes were 8, 10 and 14 s.
+## Six migrations finished under sustained writes. Stock Virtax finished none.
 
-**The servers themselves stayed on. Losing either one before the last page can still lose the guest.**
+We ran each workload three times per build on a 1 Gbit/s link. These are the full-load migrations from the [44-run benchmark](docs/benchmark-2.md#what-came-out).
 
-*Replayed from the recorded logs of trial `004825`, the first of the three; it is not a screen recording. The new process is there at 3.1 s, and requests for pages are still refused until 5.3 s; when the first one succeeded is not in the logs. To hit the gap we stopped the worker and let it go on a millisecond at a time. A fourth such kill, whose network we had set up wrongly, is published as `INCOMPLETE`. [How it works, and all eleven drains](docs/drain-proposal.md) · [As a video](docs/recovery.mp4)*
+| Workload | Stock 0.1.23 | Fork, post-copy off | Fork, post-copy on |
+|---|---:|---:|---:|
+| Four processes rewriting 4 GiB | 0/3 | 0/3 | **3/3** |
+| stress-ng | 0/3 | 0/3 | **3/3** |
+| PostgreSQL with pgbench | 3/3 | 3/3 | 3/3 |
 
-### Try it locally
+All nine pgbench moves finished with ordinary pre-copy. For the six moves that needed post-copy, `vx` returned in 75.8–76.6 seconds. The source released the VM’s memory **112.7–114.3 seconds** after each request.
+
+The six completions used **48.4% less traffic** between hosts than the same fork’s six aborts, 77.12 GiB versus 149.33 GiB. We [calculated this after the runs](docs/efficiency.md). The longest gap between writes rose from 373 to 802 ms.
+
+**The trade-off is a second failure point.** For 37–38 seconds after resuming, the guest needed both hosts. Losing either before the last page can lose the VM.
+
+## What happens if the source worker dies mid-switch?
+
+The cluster commits the VM’s new placement. A few milliseconds later the source worker records the decision on disk. Kill the process between those writes and its replacement sees only “prepared”. How does it know the guest still needs those pages?
+
+On a [separate controller branch](docs/drain-proposal.md), the cluster records the memory dependency and the placement in one operation. A replacement worker reads that record and resumes serving pages. The cluster waits for the destination to confirm the last page before it reports the source as drained.
+
+![Log replay of trial 004825. A new worker starts at 3.1 s. Requests still fail at 5.3 s. The last page arrives at 44.3 s and the cluster first reports drained at 44.4 s.](docs/recovery.gif)
+
+[Replay from trial 004825](docs/recovery.mp4) · Both hosts stayed up. We reconstructed this scene from the worker and cluster logs.
+
+Ten drains passed. Three included a worker kill in that gap, three a kill just after the switch, three a forced host reset after “drained”, and one had no fault. The guest stayed up and every page check passed. The three kills in the gap caused write stalls of 8, 10 and 14 seconds. **An eleventh drain was incomplete.** In that fourth attempt to kill the worker in the gap, our network setup caused a 524-second stall.
+
+## One Linux VM across two hosts
+
+In a [separate experiment](docs/straddle.md#seen-from-both-servers), each host ran one vCPU. Two VMMs shared memory in 4 KiB pages. The guest counted primes 1.62–1.75 times as fast with both vCPUs as with one. On a single host, the same comparison gave 1.94–1.96 times. File compression slowed down across hosts.
+
+## Try it locally
 
 ```sh
+git clone --depth 1 https://github.com/rmonsur/straddle.git
+cd straddle
 ./scripts/try
 ```
 
-From a checkout on Linux or macOS with Python 3.9+ and Rust via rustup. Two live processes share pages over loopback and check 120,000 increments and 2,000 messages. The command then verifies the recorded Virtax runs and prints the shutdown timeline and benchmark comparison. Cargo may download dependencies on the first run. No cloud account, root or KVM required.
+On Linux or macOS with Rust via rustup and Python 3.9+, two processes exchange pages over encrypted loopback TCP. They check 120,000 increments and 2,000 messages. The command then checks the archived Virtax runs. Cargo may download dependencies on first use.
 
-For the recordings alone, run `./scripts/try --replay` with Python. For a **live VM migration** on a [prepared two-worker cluster](docs/setup.md), run `scripts/check-move 1gbit`. This changes network shaping on the test workers.
+For the recordings alone, use `./scripts/try --replay` with Python. For a **live VM migration**, [prepare two workers](docs/setup.md) and run `scripts/check-move 1gbit`. This changes network shaping on both workers.
 
-**[The 1 January benchmark](docs/benchmark-2.md)** · At 1 Gbit/s, all six sustained-write moves finished with late pages enabled. Stock and feature-off aborted all twelve. All nine pgbench moves finished by ordinary migration.
+## Watch the controller wait for memory
 
-With late pages off, the same build left all six busy VMs on the source. With them on, it moved all six and ended their dependence on the source's memory within 115 seconds of each request. The six completions used **48.4% less measured peer traffic** than the six aborted attempts, including the late pages. [How we counted](docs/efficiency.md)
+[Uncut drain and reboot · 3:42](https://rmonsur.github.io/straddle/live-drain.mp4) · [Transcript](docs/live-drain.txt) · [Shell script](docs/live-drain.sh.txt)
 
-![Six matched pairs at 1 Gbit/s. With late pages the source released the guest's memory after 112.7 to 114.3 seconds. Without them the move was aborted after 213.7 to 222.1 seconds.](docs/img/source-release.svg)
+At **1:39**, the VM runs on `one`, but `two` is still `draining` and lists that VM under `owesMemoryTo`. At **2:11**, the list is empty and `two` reports `drained`. Only then does the script request a reboot. The host boot ID changes from `20b3eb4f` to `5edb9d58`. The guest keeps boot ID `2aa976dd` and writer run `0c952abc`.
 
-*Three runs each with our writers and stress-ng, on two hosts running a fork of virtax 0.1.23. We computed the traffic and chose the 115-second mark after the runs. The longest writer gap at full load grew from 373 to 802 ms. Losing either host before the last page can lose the guest.*
+We recorded this extra controller run on January 2, separately from the 135 archived trials. The macOS window shows live shell output at normal speed. Each row combines two consecutive queries for placement and node status. The 32-second wait in the main demo came from an earlier run with the shutdown guard.
 
-![A terminal: virtax calls server two drained while pages still come from it. The server is told to start again, waits for the last page, goes down and comes back. The machine kept running on server one, and no page is wrong.](docs/excerpt.gif)
+## Check the footage against the logs
 
-*15 seconds of the [film](docs/straddle.mp4), from trial `133646` of 30 December, shown up to 12 times faster and with 98 s left out before the last screen. Server two is drained, still serves pages, and starts again only after the last one. Both servers were up until then: losing either before that page would have lost the machine. [As a video](docs/excerpt.mp4).*
+![Terminal recording of the source waiting for memory, rebooting and returning with a different boot ID. The guest keeps running.](docs/excerpt.gif)
 
-## Abstract
+[15-second excerpt](docs/excerpt.mp4) · Trial `133646`, accelerated up to 12× with 98 seconds omitted. The [full demo](docs/straddle.mp4) shows recorded terminal output for Postgres, the reboot and the split VM. The opening and worker kill are log replays.
 
-Virtax 0.1.23 copies memory while a VM runs. When the guest rewrites pages too quickly for the network, repeated copies can leave the worker unable to drain. One stock drain was still trying after 138 minutes and 37 aborted moves.
+- [1:20 · Host reboot](https://youtu.be/Poxyvzi9Fm8?t=80). The host changed from `8e9d3c10` to `369dfd6c`. The guest kept boot ID `ec75a446` and writer run `10685733`. Its writers read back 80 GiB after migration began and found no wrong pages.
+- [1:36 · Worker kill](https://youtu.be/Poxyvzi9Fm8?t=96). The replacement process started after 3.1 seconds. Requests still failed at 5.3 seconds. The logs do not identify the first successful request.
 
-Straddle adds opt-in post-copy migration. The guest resumes at the destination and fetches the pages it touches first. In the 30 December writer tests the command returned in 84 seconds, the VM paused for about 150 ms and the last page arrived about 37 seconds after resumption. All four drains finished. In a separate PostgreSQL round trip we found all 253,128 confirmed orders.
+```sh
+python3 moves/report.py evidence/2026-12-30-second/drain/drain-1230-133646-1gbit-reboot
+python3 moves/owed.py --again evidence/2027-01-02-owed/owed-0102-004825-1gbit-between
+```
 
-**The cost is a period of dependence on both hosts.** Losing either host before the last page arrives can lose the VM. An orderly shutdown waits for those pages. We also tested a separate experiment that runs one Linux guest with a vCPU on each of two workers. We ran the tests ourselves on two rented servers.
+## Which build ran?
+
+The fork opens on [`entry` at `3c516ffc9`](https://github.com/rmonsur/virtax-straddle/tree/3c516ffc92127b8b3e4e69d778fc27ce27403015), the build we benchmarked. It guards orderly shutdown locally. The controller trials used [`drain-obligation` at `92f823e80`](https://github.com/rmonsur/virtax-straddle/tree/92f823e8089b07160d7463775076b9e71d793dc8). [Compare the controller changes](https://github.com/rmonsur/virtax-straddle/compare/3c516ffc92127b8b3e4e69d778fc27ce27403015...92f823e8089b07160d7463775076b9e71d793dc8).
+
+Virtax holiday hackathon · Team lead [@rmonsur](https://github.com/rmonsur) · [Build records and limits](#8-limitations-and-disclosures)
 
 ## Contents
 
@@ -68,7 +99,7 @@ Straddle adds opt-in post-copy migration. The guest resumes at the destination a
 
 ## 1. Introduction
 
-Whoever runs servers has to take one out of service now and then: for an update, a repair, or a disk. Every machine on it has to move away first, and none of them should notice. virtax does this for most machines. It does not for the busiest, which are often the ones that matter most.
+A platform SRE patching a worker pool drains each host, reboots it, checks its health and returns it to service. With post-copy, VM placement alone no longer tells that engineer when to reboot. The source can still hold the only copy of a page.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/img/servers-late-dark.svg">
@@ -79,13 +110,13 @@ Whoever runs servers has to take one out of service now and then: for an update,
 
 ### 1.1 What may fail
 
-While pages are still coming, the network may be cut and either worker may be started again: the machine waits, and goes on. A server that is shut down or restarted in the normal way waits until the last page has gone. A server that loses its power in that time takes the machine with it. [docs/moves.md](docs/moves.md#when-something-breaks) goes through each case.
+In our tests a temporary network interruption or a worker restart stalled the guest until it could fetch pages again. A host failure can destroy the only copy of a missing page. [Failure handling](docs/moves.md#when-something-breaks) depends on the build and the point at which the fault occurs.
 
 ## 2. Why virtax calls a move off
 
-virtax copies the memory in rounds. Each round sends what was written during the one before it, and once little is left, the machine is held still for the rest. A machine that writes faster than the network carries never gets there: each round leaves as much as the last. virtax slows its processors, and when that does not help, [it calls the move off](https://docs.virtax.dev/internals/machines-and-points#move). The machine is safe, and stays where it was.
+Virtax copies memory while the VM runs. Each subsequent round copies pages the guest changed during the previous round. Once the remaining set is small, Virtax pauses the guest for the final copy. If the set stays large even after Virtax slows the vCPUs, it [aborts the move](https://docs.virtax.dev/internals/machines-and-points#move). The VM keeps running on the source.
 
-Holding it still for all that is missing would work as well. But 4 GiB over 1 Gbit/s take over half a minute, and nothing in the machine would answer in that time.
+Pausing the VM to transfer the last 4 GiB over 1 Gbit/s would leave it unable to respond for more than half a minute.
 
 ## 3. Method
 
@@ -98,19 +129,21 @@ Holding it still for all that is missing would work as well. But 4 GiB over 1 Gb
 
 ### 3.1 Late pages
 
-When the rounds get nowhere, the old worker sends the processors' state and names every page that is still missing. The new server's kernel module marks these as late before the machine runs there. A processor that touches one is put to sleep. The worker asks for that page and the 64 KiB around it, and the processor goes on when it comes. Four calls fetch the rest at the same time, from where the machine waited last. A page is laid only while it is still late, so one that comes twice never overwrites what the machine wrote since.
+At the switch, the source sends vCPU state and a list of missing pages. The destination kernel module marks those pages before resuming the guest. If a vCPU touches one, the module blocks that vCPU while the worker requests the page and the surrounding 64 KiB. Four concurrent requests fetch the rest in the background.
+
+**A late copy must never overwrite a newer guest write.** A demand fetch and a background fetch can deliver the same page. The kernel accepts a copy only while the page is still marked missing.
 
 ### 3.2 When it is used
 
-Only where virtax would call the move off, or where a round leaves at least nine tenths of what the one before it left. Every other move goes as before. It is off unless a worker's configuration says `move_late = true`.
+Both workers must support post-copy. Enable it with `move_late = true`. The [worker policy](https://github.com/rmonsur/virtax-straddle/blob/3c516ffc92127b8b3e4e69d778fc27ce27403015/worker/bin/src/work/late/rule.rs) switches if Virtax would abort the move. It also switches when a normal or throttled round would follow, at least 90% of the previous backlog remains and copying the remainder would take over a second at the measured rate.
 
 ### 3.3 When the old server is free
 
-virtax calls a server drained once no machine runs on it. It does not know that one may still need pages from it. So the old worker now holds up a normal shutdown until the last page has gone, 15 minutes at most. The better place is virtax's control node. [On a branch of its own](docs/drain-proposal.md) we built that too: there the cluster itself calls a server drained only after the last page.
+On `entry`, the cluster checks placement alone. The source worker delays orderly shutdown for up to 15 minutes while it serves missing pages. On [the controller branch](docs/drain-proposal.md), the destination confirms completion for the specific migration attempt. A stale confirmation cannot release a different attempt.
 
 ### 3.4 How a run is judged
 
-A program reads what both servers logged and says `PASS` only if every step is there, by the right server, of this one move, and in order, and if the programs in the machine are right. If something does not show, it says `INCOMPLETE`. Tests take real runs, leave out or change one thing at a time, and want none of them to pass.
+The checker matches both workers’ events to the same move, checks their order and verifies the guest workload. Missing evidence produces `INCOMPLETE`. Regression tests remove or change individual observations and check that the altered runs cannot pass.
 
 **Table 1.** What is new, and where.
 
@@ -133,7 +166,7 @@ Measured on 30 December 2026 unless it says otherwise. Only what the servers sen
 
 ### 4.1 A machine too busy to move
 
-Four programs rewrite 4 GiB as fast as they can, about 580 MB/s, and check every page they wrote. We moved it three times with each of three virtaxes, each time a new machine.
+Four programs rewrite 4 GiB as fast as they can, about 580 MB/s, and check every page they wrote. We tried each of the three builds three times, starting a fresh VM for every attempt.
 
 **Table 2.** Three moves each, over 1 Gbit/s.
 
@@ -235,7 +268,7 @@ On 31 December we ran `pgbench` and the four programs again, by [rules](docs/ben
 
 The laptop that runs the checks lost its network while one run was being read, so that run is `INCOMPLETE`. Its log shows the move called off, and not after how long. We made one more like it at the end, outside the plan. The draw gave the same order in all three blocks, so a server that drifted could look like a difference.
 
-### 4.7 A second one, with three blocks
+### 4.7 Three balanced blocks at 1 Gbit/s
 
 That benchmark had one run of each kind, and moves that began late. So we made [another](docs/benchmark-2.md), in the night to 1 January: 44 runs, three blocks with each build once first, once second and once third, every move asked for by the server's own clock, and [stress-ng](https://github.com/ColinIanKing/stress-ng) beside our own programs. The rules and the analysis were public before the order was drawn. We ran this one ourselves as well.
 
@@ -274,30 +307,28 @@ When a processor touches a page that the other server holds, the page comes over
 | Ordinary virtax machine, one server | 1.94 to 1.96 times as fast |
 | Machine on two servers | 1.62 to 1.75 times as fast |
 
-This is no way to get more speed today. Primes are the best case; compressing files took 31.1 s on both processors, where one alone took 9.7 s. [docs/straddle.md](docs/straddle.md) has how it works and every limit we know.
+Prime counting shares little memory. In a single compression test the split guest took 31.1 s on both processors and 9.7 s on one. A build ran on the first host during that test. [docs/straddle.md](docs/straddle.md) has how it works and every limit we know.
 
 ## 6. What it achieves, and what comes next
 
-A server with a machine on it that virtax cannot move can now be emptied and switched off, while the guest stays up. Next would be:
-
-- **virtax's control node knows, in virtax itself.** [On a separate branch](docs/drain-proposal.md) the cluster already calls a server drained only once the last page has gone. In ten of ten live drains it did so, three of them with the old worker killed at the worst moment and three with the old server cut off as soon as it was called drained. It changes the rules all nodes agree on, so it would have to be fitted into virtax's newer ones.
-- **Someone else's servers.** Other hardware, more machines at a time, and weeks in place of minutes.
+The worker and kernel module let a drain finish under sustained writes. The controller branch also gives operators a way to see which VM still depends on the host. Bringing that change upstream would require integrating the cluster rules with newer Virtax releases. We still need independent runs on other hardware, simultaneous migrations and longer tests.
 
 ## 7. Related work
 
-Neither idea is new in itself. QEMU can finish a move this way, where it is called post-copy. [GiantVM](https://github.com/GiantVM) has spread one guest over several servers, and TidalScale sold a system that does. What is new is that virtax does both, and that late pages are built into virtax's own kernel module, which is where every machine's memory comes from.
+QEMU supports post-copy migration. [GiantVM](https://github.com/GiantVM) and TidalScale have run a guest across hosts. Our contribution is integrating these ideas with Virtax’s worker, host memory module, VMM and cluster state.
 
 ## 8. Limitations and disclosures
 
-- Until the last page has come, losing either server loses the machine. A normal shutdown waits for it. A cut in the power does not.
-- In the build we measured, virtax still says “drained” too early, and a worker killed in one short moment, after the cluster agreed the switch and before it wrote down that it owes pages, loses the machine. [The separate branch](docs/drain-proposal.md) closes both. It is younger, ran far less, and its cluster cannot go back to a released virtax.
-- A machine whose *disk* is written faster than the network carries is still called off, and runs on where it was.
-- All runs are ours, on two servers that are virtual machines themselves. The digests show that a recording changed since it was packed, not how it was made.
+- **Both hosts must stay up until the last page arrives.** In the six full-load writer and stress-ng moves on January 1, that took 37–38 seconds after the guest resumed. A shutdown guard can delay an orderly reboot. It cannot prevent a power failure.
+- **The benchmark branch can report “drained” too soon.** A source worker killed after the cluster commits placement but before it records the dependency locally can also lose track of outstanding pages. We identified that risk in code and did not inject this fault on that branch.
+- **[The controller branch](docs/drain-proposal.md) records both changes together.** Ten drains passed, including three kills in that interval and three forced resets after “drained”. One additional trial was incomplete. This branch has had less testing and its cluster cannot downgrade to a released Virtax version.
+- **Post-copy only covers memory.** If the network cannot keep up with disk writes, Virtax can still abort the migration and leave the VM running on the source.
+- We ran the tests on two virtualized hosts. Digests detect changes to the archived files. Independent replication still requires a cluster.
 - The first announced benchmark has one run for each case, and its moves began later than its rules said. The second has three. That shows a range, and no statistical significance.
 - The controller trials were built from a checkout of this repository that had changes not yet committed. [What the records say of that build](docs/drain-proposal.md#which-build-it-was).
 - All is measured with virtax 0.1.23. There are newer releases, and we have not measured them.
 - For 14 of the runs, that no other machine ran beside them is our word, and not in the data.
-- Seven runs were set up wrongly. They are kept in `spoiled/`, and no number here is from them.
+- The seven misconfigured 30 December runs remain in `spoiled/`. We excluded them from the performance tables. The separate 2 January series also contains one incomplete drain.
 - The machine on two servers has two processors, at most 3 GiB of memory and no network, and cannot be paused, moved or saved.
 
 ## 9. Reproducibility

@@ -1,59 +1,69 @@
 ---
 title: For judges
-description: What this is, what to look at, and where the proof is
+description: Follow a VM from one host to another, then check when the source can reboot.
 ---
 
-virtax moves a running machine by copying its memory while it runs. A machine that writes memory faster than the network carries never gets copied, so virtax calls the move off. Its server then cannot be emptied, and cannot be switched off.
+Imagine you’re rolling out a Linux kernel update across a Virtax worker pool. One VM keeps rewriting the memory you just copied. After 37 failed moves and 138 minutes, that host is still running the VM. That happened in our [stock Virtax drain](/docs/results#taking-the-server-out-of-service).
 
-Straddle changes virtax 0.1.23 in two ways:
+Straddle adds post-copy migration to the worker and host kernel module in Virtax 0.1.23. When pre-copy stops making progress, the destination resumes the VM and fetches missing pages as the VM touches them. **The guest can resume before the source can reboot.**
 
-1. **Moves that finish.** The machine runs on the new server before all of its memory is there. The pages it touches come first, the rest right after.
-2. **One machine on two servers.** One Linux guest, with a processor and half of its memory on each. This one is an experiment.
+## What to watch
 
-## The hardest test
+<Film />
 
-We kill the old server's worker after the cluster agreed to the switch, and before the worker noted it. The cluster remembers what the dead worker owed, a new worker serves it, and the server is called drained only after the last page. The servers themselves stay on: **losing either one before the last page can still lose the guest.**
+- **0:22 · Postgres.** The terminal reads worker logs and counts orders over one client connection. Watch the same workload with and without post-copy. The order totals at 2:08 come from separate measured runs.
+- **1:20 · Host reboot.** In trial `133646`, the host boot ID changes from `8e9d3c10` to `369dfd6c`. The guest keeps boot ID `ec75a446` and writer run `10685733`. Its writers read back 80 GiB after the move began and found no wrong pages.
+- **1:36 · Worker kill.** We reconstructed trial `004825` from worker and cluster logs. The process dies while its disk still says “prepared”. The cluster already knows which host owes the VM memory.
+- **2:23 · Two hosts, one guest.** A separate [experiment](/docs/two-servers) runs a vCPU on each host. Both threads share memory and update the same counters.
+
+The opening summarizes a worker log. Postgres, the reboot and the split guest are terminal recordings at the speeds shown. [Watch on YouTube](https://youtu.be/Poxyvzi9Fm8).
+
+## Uncut drain and reboot
+
+<Film drain />
+
+[Read the output](https://github.com/rmonsur/straddle/blob/entry/docs/live-drain.txt) · [Inspect the script](https://github.com/rmonsur/straddle/blob/entry/docs/live-drain.sh.txt)
+
+We recorded this extra 3:42 run on the controller branch on January 2, separately from the 135 archived trials. The macOS window shows live shell output at normal speed. Each row combines consecutive queries for VM placement and node status.
+
+- **1:39** — The VM runs on `one`. Host `two` is still `draining` and lists the VM under `owesMemoryTo`.
+- **2:11** — The list clears and `two` reports `drained`. The script checks again before requesting a reboot.
+- **3:36** — Host `two` has a new boot ID (`20b3eb4f` → `5edb9d58`). The guest still reports `2aa976dd` and writer run `0c952abc`. The counters have advanced.
+
+## Why the last page matters
+
+In trial `133646` on the benchmark branch, the reboot request came 7 seconds after “drained”. The shutdown guard kept the host up until the last page left, 32 seconds after “drained”. On the controller branch, one cluster update records both the new placement and the source memory the guest still needs. A replacement worker can recover that information even if the first process died before writing it locally.
 
 <Recovery />
 
-Replayed from the recorded logs of the first of three counted kills, on a branch of our fork. In all three the guest stayed up, and no wrong page was found. The longest gaps between writes were 8 to 14 s. A fourth kill is incomplete: we had set its network up wrongly, and the gap was 524 s. [How it works, and all eleven drains](/docs/reference/drain-proposal).
+We killed the source worker after the cluster committed placement but before the worker recorded it locally. Three of four trials recovered. No page check failed. The longest gaps between writes were 8, 10 and 14 seconds. Our network setup caused a 524-second stall in the incomplete trial. [Inspect all eleven drains](/docs/reference/drain-proposal).
 
-## In five minutes
+**Both hosts must stay up until the last page arrives.** Losing either host during that interval can lose the guest.
 
-<Steps>
-<Step>
-### Watch it
+## Check the results
 
-<Film />
-</Step>
-<Step>
-### See what was measured
-
-[Results](/docs/results): the same machine moved nine times with three virtaxes, drained four times, and broken on purpose. Then [the second benchmark](/docs/second-benchmark): three blocks by rules that were public first, and a memory test that is not ours.
-</Step>
-<Step>
-### Try the engine and verify the recordings
+At 1 Gbit/s, Straddle moved the VM in all six sustained-write trials. Stock Virtax and our fork with post-copy off each aborted all six. All nine pgbench moves used ordinary pre-copy. [Read the 44-run benchmark](/docs/second-benchmark).
 
 ```bash
-git clone --depth 1 https://github.com/rmonsur/straddle.git && cd straddle && ./scripts/try
+git clone --depth 1 https://github.com/rmonsur/straddle.git
+cd straddle
+./scripts/try --replay
 ```
 
-On Linux or macOS with Python 3.9+ and Rust via rustup, two local processes exchange pages and check their writes. The command then verifies the recorded Virtax migrations. For Python alone, run `./scripts/try --replay` from the checkout. [Run a real VM move or inspect each check](/docs/check-it).
-</Step>
-<Step>
-### Read the code that matters
+Python 3.9 or newer checks the 135 archived verdicts, including failures. To inspect the two scenes above, run these commands in the same checkout.
+
+```bash
+python3 moves/report.py evidence/2026-12-30-second/drain/drain-1230-133646-1gbit-reboot
+python3 moves/owed.py --again evidence/2027-01-02-owed/owed-0102-004825-1gbit-between
+```
+
+With Rust installed, `./scripts/try` also runs a live two-process memory test on your laptop. For a fresh VM migration, [prepare two Virtax workers](/docs/reference/setup) and run `scripts/check-move 1gbit`.
+
+## Where to read the code
 
 The fork has two revisions to read, and its default branch shows only the first.
 
 - **The benchmarks ran on [`entry` at `3c516ffc9`](https://github.com/rmonsur/virtax-straddle/tree/3c516ffc92127b8b3e4e69d778fc27ce27403015).** `git diff 5e2917f34 3c516ffc9` shows all that it changes in virtax. Start with `worker/kernel/zig/Late.zig`, the host module's part, and `worker/bin/src/work/late/`, the worker's.
 - **The recovery replay and the controller trials ran on [`drain-obligation` at `92f823e80`](https://github.com/rmonsur/virtax-straddle/tree/92f823e8089b07160d7463775076b9e71d793dc8).** It is `entry` and [this difference](https://github.com/rmonsur/virtax-straddle/compare/3c516ffc92127b8b3e4e69d778fc27ce27403015...92f823e8089b07160d7463775076b9e71d793dc8). Follow [the cluster's record](https://github.com/rmonsur/virtax-straddle/blob/92f823e8089b07160d7463775076b9e71d793dc8/cluster/src/apply/owed.rs) and [the worker's recovery](https://github.com/rmonsur/virtax-straddle/blob/92f823e8089b07160d7463775076b9e71d793dc8/worker/bin/src/work/late/obligation.rs).
-</Step>
-</Steps>
 
-## What to hold against it
-
-- Until the last page has come, the machine needs both servers, and losing either loses it. That is the price of moving this way.
-- We made all runs ourselves, on two rented servers. The recordings show what happened there. They do not show that it happens everywhere.
-- Neither idea is new in itself. QEMU can finish a move this way, and GiantVM has spread one guest over several servers. What is new is that virtax does both.
-
-[All limits we know](/docs/limits)
+We ran both series on our own rented hosts. The controller trials used a working tree with uncommitted changes. [Build records](/docs/reference/drain-proposal#which-build-it-was) · [Limits and prior work](/docs/limits)

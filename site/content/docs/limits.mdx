@@ -3,13 +3,12 @@ title: Limits
 description: What it cannot do, and what we have not shown
 ---
 
-## Moves that finish
+## When a host can reboot
 
-- **Losing either server before the last page arrives can lose the machine.** The wait depends on how much memory remains and how fast it can travel. In the six full-load writer and stress-ng moves on 1 January, the last page arrived 37 to 38 seconds after the guest resumed.
-- **A cut in the power does not wait.** Only a normal shutdown waits for the last page.
-- **In the build we measured, virtax still says “drained” too early.** And a worker that is killed just after the cluster agreed the switch, before it wrote down that it owes pages, forgets them, and the machine is lost. We have not seen that.
-- **[A separate branch](/docs/reference/drain-proposal) closes both,** in virtax's control node. In ten of ten live drains it did so, three of them with the old worker killed at the worst moment and three with the old server cut off as soon as it was called drained. It is younger and ran far less, and its cluster cannot go back to a released virtax.
-- **A machine that writes its disk faster than the network carries** is still called off, and runs on where it was.
+- **Both hosts must stay up until the last page arrives.** In the six full-load writer and stress-ng moves on January 1, that took 37–38 seconds after the guest resumed. A shutdown guard can delay an orderly reboot. It cannot prevent a power failure.
+- **The benchmark branch can report “drained” too soon.** A source worker killed after the cluster commits placement but before it records the dependency locally can also lose track of outstanding pages. We identified that risk in code and did not inject this fault on that branch.
+- **[The controller branch](/docs/reference/drain-proposal) records both changes together.** Ten drains passed, including three kills in that interval and three forced resets after “drained”. One additional trial was incomplete. This branch has had less testing and its cluster cannot downgrade to a released Virtax version.
+- **Post-copy only covers memory.** If the network cannot keep up with disk writes, Virtax can still abort the migration and leave the VM running on the source.
 
 ## One machine on two servers
 

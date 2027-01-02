@@ -1,0 +1,113 @@
+
+$ date -u
+Sat Jan  2 17:35:01 UTC 2027
+
+$ vx machine list
+ID                        NAME   KIND  PHASE    CPUS  MEMORY  WORKER
+mch_f0fa2f815550ca2da726  mover  oci   running  4     6 GiB   two
+$ second run cat /proc/sys/kernel/random/boot_id
+20b3eb4f-4833-4f69-b48d-e1e333918b23
+$ vx machine logs mch_f0fa2f815550ca2da726 --tail 4 | cut -c1-27,56-
+1798911307.84 boot 2aa976dd run 0c952abc writer 3 turn 18 136 MB/s longest 11 ms checked 16 GiB bad 0
+1798911308.43 boot 2aa976dd run 0c952abc writer 0 turn 18 138 MB/s longest 9 ms checked 16 GiB bad 0
+1798911308.51 boot 2aa976dd run 0c952abc writer 2 turn 18 138 MB/s longest 15 ms checked 16 GiB bad 0
+1798911308.76 boot 2aa976dd run 0c952abc writer 1 turn 18 137 MB/s longest 9 ms checked 16 GiB bad 0
+
+$ vx node drain two
+Worker two is draining.
+$ vx node get two --json   # membership and owesMemoryTo, polled with placement
+UTC        VM on     node two      owesMemoryTo
+17:35:16   two       draining      -
+17:35:22   two       draining      -
+17:35:29   two       draining      -
+17:35:35   two       draining      -
+17:35:41   two       draining      -
+17:35:48   two       draining      -
+17:35:54   two       draining      -
+17:36:00   two       draining      -
+17:36:06   two       draining      -
+17:36:13   two       draining      -
+17:36:19   two       draining      -
+17:36:25   two       draining      -
+17:36:31   two       draining      mch_f0fa2f815550ca2da726
+17:36:38   one       draining      mch_f0fa2f815550ca2da726
+17:36:45   one       draining      mch_f0fa2f815550ca2da726
+17:36:51   one       draining      mch_f0fa2f815550ca2da726
+17:36:57   one       draining      mch_f0fa2f815550ca2da726
+17:37:04   one       draining      mch_f0fa2f815550ca2da726
+17:37:10   one       drained       -
+
+$ vx machine list
+ID                        NAME   KIND  PHASE    CPUS  MEMORY  WORKER
+mch_f0fa2f815550ca2da726  mover  oci   running  4     6 GiB   one
+$ vx machine logs mch_f0fa2f815550ca2da726 --tail 4 | cut -c1-27,56-
+1798911432.62 boot 2aa976dd run 0c952abc writer 3 turn 24 48 MB/s longest 24 ms checked 22 GiB bad 0
+1798911432.67 boot 2aa976dd run 0c952abc writer 1 turn 23 60 MB/s longest 26 ms checked 21 GiB bad 0
+1798911432.81 boot 2aa976dd run 0c952abc writer 0 turn 25 140 MB/s longest 11 ms checked 23 GiB bad 0
+1798911433.29 boot 2aa976dd run 0c952abc writer 2 turn 23 49 MB/s longest 23 ms checked 21 GiB bad 0
+$ second run sudo systemctl reboot --no-block
+Sat Jan  2 17:37:23 UTC 2027
+$ vx machine logs mch_f0fa2f815550ca2da726 --tail 4 | cut -c1-27,56-
+1798911443.67 boot 2aa976dd run 0c952abc writer 3 turn 26 143 MB/s longest 8 ms checked 24 GiB bad 0
+1798911443.71 boot 2aa976dd run 0c952abc writer 1 turn 25 144 MB/s longest 11 ms checked 23 GiB bad 0
+1798911443.85 boot 2aa976dd run 0c952abc writer 0 turn 26 143 MB/s longest 10 ms checked 24 GiB bad 0
+1798911444.39 boot 2aa976dd run 0c952abc writer 2 turn 24 145 MB/s longest 10 ms checked 22 GiB bad 0
+Sat Jan  2 17:37:29 UTC 2027
+$ vx machine logs mch_f0fa2f815550ca2da726 --tail 4 | cut -c1-27,56-
+1798911449.87 boot 2aa976dd run 0c952abc writer 0 turn 27 144 MB/s longest 11 ms checked 25 GiB bad 0
+1798911450.41 boot 2aa976dd run 0c952abc writer 2 turn 25 141 MB/s longest 17 ms checked 23 GiB bad 0
+1798911450.70 boot 2aa976dd run 0c952abc writer 3 turn 27 144 MB/s longest 12 ms checked 25 GiB bad 0
+1798911450.73 boot 2aa976dd run 0c952abc writer 1 turn 26 143 MB/s longest 9 ms checked 24 GiB bad 0
+Sat Jan  2 17:37:35 UTC 2027
+$ vx machine logs mch_f0fa2f815550ca2da726 --tail 4 | cut -c1-27,56-
+1798911456.43 boot 2aa976dd run 0c952abc writer 2 turn 26 145 MB/s longest 12 ms checked 24 GiB bad 0
+1798911456.72 boot 2aa976dd run 0c952abc writer 3 turn 28 143 MB/s longest 9 ms checked 26 GiB bad 0
+1798911456.75 boot 2aa976dd run 0c952abc writer 1 turn 27 144 MB/s longest 10 ms checked 25 GiB bad 0
+1798911456.89 boot 2aa976dd run 0c952abc writer 0 turn 28 142 MB/s longest 12 ms checked 26 GiB bad 0
+Sat Jan  2 17:37:41 UTC 2027
+$ vx machine logs mch_f0fa2f815550ca2da726 --tail 4 | cut -c1-27,56-
+1798911462.44 boot 2aa976dd run 0c952abc writer 2 turn 27 146 MB/s longest 8 ms checked 25 GiB bad 0
+1798911462.74 boot 2aa976dd run 0c952abc writer 3 turn 28 144 MB/s longest 10 ms checked 26 GiB bad 0
+1798911462.77 boot 2aa976dd run 0c952abc writer 1 turn 27 144 MB/s longest 10 ms checked 25 GiB bad 0
+1798911462.91 boot 2aa976dd run 0c952abc writer 0 turn 29 143 MB/s longest 10 ms checked 27 GiB bad 0
+Sat Jan  2 17:37:48 UTC 2027
+$ vx machine logs mch_f0fa2f815550ca2da726 --tail 4 | cut -c1-27,56-
+1798911468.77 boot 2aa976dd run 0c952abc writer 3 turn 29 144 MB/s longest 12 ms checked 27 GiB bad 0
+1798911468.79 boot 2aa976dd run 0c952abc writer 1 turn 28 146 MB/s longest 12 ms checked 26 GiB bad 0
+1798911468.93 boot 2aa976dd run 0c952abc writer 0 turn 29 145 MB/s longest 9 ms checked 27 GiB bad 0
+1798911469.47 boot 2aa976dd run 0c952abc writer 2 turn 28 145 MB/s longest 8 ms checked 26 GiB bad 0
+Sat Jan  2 17:37:54 UTC 2027
+$ vx machine logs mch_f0fa2f815550ca2da726 --tail 4 | cut -c1-27,56-
+1798911475.48 boot 2aa976dd run 0c952abc writer 2 turn 29 140 MB/s longest 12 ms checked 27 GiB bad 0
+1798911475.79 boot 2aa976dd run 0c952abc writer 3 turn 30 140 MB/s longest 11 ms checked 28 GiB bad 0
+1798911475.82 boot 2aa976dd run 0c952abc writer 1 turn 29 145 MB/s longest 11 ms checked 27 GiB bad 0
+1798911475.95 boot 2aa976dd run 0c952abc writer 0 turn 30 145 MB/s longest 11 ms checked 28 GiB bad 0
+Sat Jan  2 17:38:05 UTC 2027
+$ vx machine logs mch_f0fa2f815550ca2da726 --tail 4 | cut -c1-27,56-
+1798911485.83 boot 2aa976dd run 0c952abc writer 3 turn 31 140 MB/s longest 9 ms checked 29 GiB bad 0
+1798911485.86 boot 2aa976dd run 0c952abc writer 1 turn 31 141 MB/s longest 13 ms checked 29 GiB bad 0
+1798911485.99 boot 2aa976dd run 0c952abc writer 0 turn 32 141 MB/s longest 9 ms checked 30 GiB bad 0
+1798911486.51 boot 2aa976dd run 0c952abc writer 2 turn 30 139 MB/s longest 13 ms checked 28 GiB bad 0
+Sat Jan  2 17:38:16 UTC 2027
+$ vx machine logs mch_f0fa2f815550ca2da726 --tail 4 | cut -c1-27,56-
+1798911496.54 boot 2aa976dd run 0c952abc writer 2 turn 31 144 MB/s longest 12 ms checked 29 GiB bad 0
+1798911496.86 boot 2aa976dd run 0c952abc writer 3 turn 33 143 MB/s longest 11 ms checked 31 GiB bad 0
+1798911496.90 boot 2aa976dd run 0c952abc writer 1 turn 32 143 MB/s longest 12 ms checked 30 GiB bad 0
+1798911497.03 boot 2aa976dd run 0c952abc writer 0 turn 33 141 MB/s longest 9 ms checked 31 GiB bad 0
+Sat Jan  2 17:38:27 UTC 2027
+$ vx machine logs mch_f0fa2f815550ca2da726 --tail 4 | cut -c1-27,56-
+1798911507.59 boot 2aa976dd run 0c952abc writer 2 turn 33 147 MB/s longest 8 ms checked 31 GiB bad 0
+1798911507.90 boot 2aa976dd run 0c952abc writer 3 turn 34 147 MB/s longest 12 ms checked 32 GiB bad 0
+1798911507.95 boot 2aa976dd run 0c952abc writer 1 turn 33 146 MB/s longest 11 ms checked 31 GiB bad 0
+1798911508.08 boot 2aa976dd run 0c952abc writer 0 turn 35 147 MB/s longest 8 ms checked 33 GiB bad 0
+Host two boot ID before reboot: 20b3eb4f-4833-4f69-b48d-e1e333918b23
+Host two boot ID after reboot:  5edb9d58-4654-4e7c-9616-db4a5e0f65aa
+
+$ vx machine list
+ID                        NAME   KIND  PHASE    CPUS  MEMORY  WORKER
+mch_f0fa2f815550ca2da726  mover  oci   running  4     6 GiB   one
+$ vx machine logs mch_f0fa2f815550ca2da726 --tail 4 | cut -c1-27,56-
+1798911514.92 boot 2aa976dd run 0c952abc writer 3 turn 35 145 MB/s longest 12 ms checked 33 GiB bad 0
+1798911514.98 boot 2aa976dd run 0c952abc writer 1 turn 34 144 MB/s longest 10 ms checked 32 GiB bad 0
+1798911515.10 boot 2aa976dd run 0c952abc writer 0 turn 36 139 MB/s longest 14 ms checked 34 GiB bad 0
+1798911515.61 boot 2aa976dd run 0c952abc writer 2 turn 34 128 MB/s longest 10 ms checked 32 GiB bad 0
