@@ -6,7 +6,7 @@
 
 **Not yet.** In [one recorded drain](https://youtu.be/Poxyvzi9Fm8?t=80), the VM needed memory from the old host for **32 seconds after Virtax reported “drained.”** Straddle held the reboot until the last page arrived. The host’s boot ID changed. The VM’s stayed the same.
 
-[Watch the 2:48 demo](https://youtu.be/Poxyvzi9Fm8) · [Watch an uncut drain and reboot (3:42)](https://rmonsur.github.io/straddle/live-drain.mp4) · [Explore the recorded drain](https://rmonsur.github.io/straddle/) · [Try it locally](#try-it-locally) · [Inspect all 135 runs](evidence/README.md)
+[Watch the 2:48 demo](https://youtu.be/Poxyvzi9Fm8) · **[Watch the uncut Terminal run (3:51)](https://rmonsur.github.io/straddle/terminal-drain.mp4)** · [Explore the recorded drain](https://rmonsur.github.io/straddle/) · [Try it locally](#try-it-locally) · [Inspect all 135 runs](evidence/README.md)
 
 Straddle is a fork of Virtax 0.1.23 for compute platform teams rolling out kernel updates one host at a time. A single VM can block the rollout by rewriting memory as fast as the network copies it. In one stock test, `vx node drain` was still trying after 37 aborted moves, 882 GiB sent and 2 hours 18 minutes.
 
@@ -58,11 +58,15 @@ For the recordings alone, use `./scripts/try --replay` with Python. For a **live
 
 ## Watch the controller wait for memory
 
-[Uncut drain and reboot · 3:42](https://rmonsur.github.io/straddle/live-drain.mp4) · [Transcript](docs/live-drain.txt) · [Shell script](docs/live-drain.sh.txt)
+[Watch the full Terminal run · 3:51](https://rmonsur.github.io/straddle/terminal-drain.mp4) · [Transcript](docs/terminal-drain.txt) · [Shell script](docs/live-drain.sh.txt)
 
-At **1:39**, the VM runs on `one`, but `two` is still `draining` and lists that VM under `owesMemoryTo`. At **2:11**, the list is empty and `two` reports `drained`. Only then does the script request a reboot. The host boot ID changes from `20b3eb4f` to `5edb9d58`. The guest keeps boot ID `2aa976dd` and writer run `0c952abc`.
+We ran `vx node drain two` while four processes rewrote memory in a 6 GiB VM. The recording shows the entire run at normal speed, cropped to macOS Terminal.
 
-We recorded this extra controller run on January 2, separately from the 135 archived trials. The macOS window shows live shell output at normal speed. Each row combines two consecutive queries for placement and node status. The 32-second wait in the main demo came from an earlier run with the shutdown guard.
+- [**1:40 · The VM has moved.**](https://rmonsur.github.io/straddle/terminal-drain.mp4#t=100) The VM runs on `one`. Worker `two` still lists it under `owesMemoryTo` and remains `draining`.
+- [**2:18 · The dependency clears.**](https://rmonsur.github.io/straddle/terminal-drain.mp4#t=138) Worker `two` reports `drained`. The script checks again before requesting a reboot.
+- [**3:42 · Compare the boot IDs.**](https://rmonsur.github.io/straddle/terminal-drain.mp4#t=222) The host changes from `a9bfa212` to `4e6a2b68`. The guest keeps boot ID `e261f351` and writer run `e224c086`. All four counters advance.
+
+Each row combines consecutive placement and node queries. This run and the [earlier 3:42 recording](https://rmonsur.github.io/straddle/live-drain.mp4) ([transcript](docs/live-drain.txt)) are extra controller trials outside the 135 archived runs. The 32-second wait in the main demo came from a separate shutdown-guard trial.
 
 ## Check the footage against the logs
 

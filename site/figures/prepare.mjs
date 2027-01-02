@@ -46,5 +46,5 @@ const shared = join(SITE, "public");
 rmSync(shared, { recursive: true, force: true });
 mkdirSync(shared, { recursive: true });
 cpSync(join(ROOT, "docs", "img"), join(shared, "img"), { recursive: true });
-for (const file of ["straddle.mp4", "live-drain.mp4", "recovery.mp4", "replay.html"]) copyFileSync(join(ROOT, "docs", file), join(shared, file));
+for (const file of ["straddle.mp4", "live-drain.mp4", "terminal-drain.mp4", "recovery.mp4", "replay.html"]) copyFileSync(join(ROOT, "docs", file), join(shared, file));
 writeFileSync(join(shared, ".nojekyll"), "");

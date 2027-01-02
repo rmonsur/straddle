@@ -22,13 +22,13 @@ The opening summarizes a worker log. Postgres, the reboot and the split guest ar
 
 <Film drain />
 
-[Read the output](https://github.com/rmonsur/straddle/blob/entry/docs/live-drain.txt) · [Inspect the script](https://github.com/rmonsur/straddle/blob/entry/docs/live-drain.sh.txt)
+[Read the output](https://github.com/rmonsur/straddle/blob/entry/docs/terminal-drain.txt) · [Inspect the script](https://github.com/rmonsur/straddle/blob/entry/docs/live-drain.sh.txt)
 
-We recorded this extra 3:42 run on the controller branch on January 2, separately from the 135 archived trials. The macOS window shows live shell output at normal speed. Each row combines consecutive queries for VM placement and node status.
+We recorded this extra 3:51 run on the controller branch on January 2, separately from the 135 archived trials. The recording shows the entire run at normal speed, cropped to macOS Terminal. Each row combines consecutive queries for VM placement and node status.
 
-- **1:39** — The VM runs on `one`. Host `two` is still `draining` and lists the VM under `owesMemoryTo`.
-- **2:11** — The list clears and `two` reports `drained`. The script checks again before requesting a reboot.
-- **3:36** — Host `two` has a new boot ID (`20b3eb4f` → `5edb9d58`). The guest still reports `2aa976dd` and writer run `0c952abc`. The counters have advanced.
+- **1:40** — The VM runs on `one`. Host `two` is still `draining` and lists the VM under `owesMemoryTo`.
+- **2:18** — The list clears and `two` reports `drained`. The script checks again before requesting a reboot.
+- **3:42** — Host `two` has a new boot ID (`a9bfa212` → `4e6a2b68`). The guest still reports `e261f351` and writer run `e224c086`. The counters have advanced.
 
 ## Why the last page matters
 

@@ -21,7 +21,7 @@ export function Diagram({ name, about, caption }: Props): ReactElement {
 }
 
 export function Film({ drain = false }: { drain?: boolean }): ReactElement {
-  return <video className="my-6 w-full rounded-xl border" controls playsInline preload="metadata" aria-label={drain ? 'Uncut controller drain and reboot' : 'Straddle demo'} src={`${basePath}/${drain ? 'live-drain' : 'straddle'}.mp4`} />;
+  return <video className="my-6 w-full rounded-xl border" controls playsInline preload="metadata" aria-label={drain ? 'Uncut controller drain and reboot' : 'Straddle demo'} src={`${basePath}/${drain ? 'terminal-drain' : 'straddle'}.mp4`} />;
 }
 
 /** The old worker killed at the worst moment, over and over. */

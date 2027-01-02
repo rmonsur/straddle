@@ -47,7 +47,7 @@ export default function Page(): ReactElement {
       </p>
       <p className="mt-4 flex flex-wrap gap-x-5 gap-y-2 text-sm font-medium">
         <a className="underline underline-offset-4" href="https://youtu.be/Poxyvzi9Fm8">Watch the demo (2:48)</a>
-        <Link className="underline underline-offset-4" href="/docs#uncut-drain-and-reboot">Watch an uncut drain and reboot (3:42)</Link>
+        <Link className="underline underline-offset-4" href="/docs#uncut-drain-and-reboot">Watch the uncut Terminal run (3:51)</Link>
         <Link className="underline underline-offset-4" href="/docs/check-it#try-straddle-locally">Try it locally</Link>
         <Link className="underline underline-offset-4" href="/docs/second-benchmark">Inspect all 44 benchmark runs</Link>
       </p>
